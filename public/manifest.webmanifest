@@ -1,0 +1,18 @@
+{
+  "name": "LightStrike AR — Laser Tag",
+  "short_name": "LightStrike",
+  "description": "Lightweight PUBG-style camera AR laser tag powered by YOLO11n (zero ARKit/ARCore)",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#050811",
+  "theme_color": "#050811",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
