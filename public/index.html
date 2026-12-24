@@ -183,6 +183,24 @@
     </div>
   </div>
 
+  <!-- 1-Tap Multi-Zone Outfit Calibration Modal -->
+  <div id="calibOverlay" class="calib-overlay hidden">
+    <div class="calib-header">
+      <div class="calib-title">MULTI-ZONE OUTFIT SCAN</div>
+      <div class="calib-sub">Align yourself (or have a friend point at you) inside the frame</div>
+    </div>
+    <div class="calib-frame" aria-hidden="true">
+      <div class="calib-band band-head"><span>HEAD / HAIR</span></div>
+      <div class="calib-band band-shirt"><span>SHIRT / TORSO</span></div>
+      <div class="calib-band band-pants"><span>PANTS / LEGS</span></div>
+    </div>
+    <div class="calib-controls">
+      <button id="calibCancelBtn" class="btn-join" type="button">CANCEL</button>
+      <button id="calibCaptureBtn" class="btn-hero" type="button">CAPTURE 3 ZONES</button>
+      <button id="calibFlipBtn" class="btn-join" type="button">FLIP</button>
+    </div>
+  </div>
+
   <!-- Flagship Mobile Game Lobby / First Interface -->
   <div id="lobbyOverlay" class="overlay lobby-bg">
     <div class="lobby-grid" aria-hidden="true"></div>
