@@ -36,43 +36,81 @@ export class YoloPersonDetector {
   }
 
   async _fetchModelWithProgress(onStatus) {
-    const resp = await fetch(this.modelUrl);
-    if (!resp.ok) {
-      throw new Error(`Model download failed (HTTP ${resp.status})`);
+    const cdnUrl = 'https://huggingface.co/unileon-robotics/YOLO11-ONNX/resolve/main/dynamic/yolo11n.onnx';
+    const urls = navigator.onLine ? [cdnUrl, this.modelUrl] : [this.modelUrl];
+
+    // 1. Check browser Cache API first (instant load after first download)
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open('lightstrike-models-v1');
+        const cached = await cache.match('yolo11n.onnx');
+        if (cached) {
+          onStatus?.('Loading cached YOLO11n model...');
+          return new Uint8Array(await cached.arrayBuffer());
+        }
+      } catch {}
     }
+
+    // 2. Download from fast CDN (bypasses throttled free tunnels), fallback to local
+    let resp = null;
+    for (const url of urls) {
+      try {
+        const r = await fetch(url);
+        if (r.ok) {
+          resp = r;
+          break;
+        }
+      } catch {}
+    }
+    if (!resp) {
+      throw new Error('Model download failed from both CDN and local server.');
+    }
+
     const total = Number(resp.headers.get('X-Raw-Size') || resp.headers.get('Content-Length') || 11289250);
+    let modelBytes;
     if (!resp.body || !resp.body.getReader) {
       onStatus?.('Downloading YOLO11n model...');
-      return new Uint8Array(await resp.arrayBuffer());
-    }
+      modelBytes = new Uint8Array(await resp.arrayBuffer());
+    } else {
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      let lastUiUpdate = 0;
 
-    const reader = resp.body.getReader();
-    const chunks = [];
-    let received = 0;
-    let lastUiUpdate = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        const now = performance.now();
+        if (now - lastUiUpdate > 120) {
+          lastUiUpdate = now;
+          const pct = Math.min(99, Math.round((received / total) * 100));
+          const mb = (received / (1024 * 1024)).toFixed(1);
+          const totalMb = (total / (1024 * 1024)).toFixed(1);
+          onStatus?.(`Downloading YOLO11n: ${pct}% (${mb} / ${totalMb} MB)...`);
+        }
+      }
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.byteLength;
-      const now = performance.now();
-      if (now - lastUiUpdate > 150) {
-        lastUiUpdate = now;
-        const pct = Math.min(99, Math.round((received / total) * 100));
-        const mb = (received / (1024 * 1024)).toFixed(1);
-        const totalMb = (total / (1024 * 1024)).toFixed(1);
-        onStatus?.(`Downloading YOLO11n: ${pct}% (${mb} / ${totalMb} MB)...`);
+      modelBytes = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) {
+        modelBytes.set(c, offset);
+        offset += c.byteLength;
       }
     }
 
-    const merged = new Uint8Array(received);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
+    // 3. Persist in browser Cache API so next launch is instant
+    if ('caches' in window) {
+      try {
+        const cache = await caches.open('lightstrike-models-v1');
+        await cache.put('yolo11n.onnx', new Response(modelBytes, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        }));
+      } catch {}
     }
-    return merged;
+
+    return modelBytes;
   }
 
   async init(onStatus) {
