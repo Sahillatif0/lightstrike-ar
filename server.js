@@ -341,6 +341,8 @@ function attachWebSocket(server) {
           damage,
           isHeadshot,
           eliminated,
+          matchConfidence: match.confidence,
+          matchReason: match.reason,
           room: serializeRoom(currentRoom),
         });
         return;
