@@ -196,6 +196,10 @@ function serializeRoom(room) {
       alive: p.alive,
       kills: p.kills,
       deaths: p.deaths,
+      headshots: p.headshots || 0,
+      hits: p.hits || 0,
+      damageDealt: p.damageDealt || 0,
+      score: p.score || 0,
       shirtRgb: p.shirtRgb || p.signature?.shirt || null,
       signature: p.signature || null,
       headingDeg: typeof p.headingDeg === 'number' ? p.headingDeg : null,
@@ -253,6 +257,10 @@ function attachWebSocket(server) {
           alive: true,
           kills: 0,
           deaths: 0,
+          headshots: 0,
+          hits: 0,
+          damageDealt: 0,
+          score: 0,
           shirtRgb: sanitizeRgb(msg.shirtRgb) || signature?.shirt || null,
           signature,
           headingDeg: null,
@@ -313,12 +321,17 @@ function attachWebSocket(server) {
         const isHeadshot = Boolean(msg.isHeadshot);
         const damage = isHeadshot ? 50 : 25;
         target.hp = Math.max(0, target.hp - damage);
+        shooter.hits += 1;
+        shooter.damageDealt += damage;
+        if (isHeadshot) shooter.headshots += 1;
+        shooter.score += isHeadshot ? 35 : 15;
 
         const eliminated = target.hp === 0;
         if (eliminated) {
           target.alive = false;
           target.deaths += 1;
           shooter.kills += 1;
+          shooter.score += 100;
 
           setTimeout(() => {
             if (!currentRoom || !currentRoom.players.has(target.id)) return;
@@ -354,6 +367,10 @@ function attachWebSocket(server) {
           p.alive = true;
           p.kills = 0;
           p.deaths = 0;
+          p.headshots = 0;
+          p.hits = 0;
+          p.damageDealt = 0;
+          p.score = 0;
         }
         broadcastRoom(currentRoom, { type: 'match_reset', room: serializeRoom(currentRoom) });
       }
