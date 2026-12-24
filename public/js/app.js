@@ -37,7 +37,11 @@ const createRoomBtn = document.getElementById('createRoomBtn');
 const joinRoomBtn = document.getElementById('joinRoomBtn');
 const soloAiBtn = document.getElementById('soloAiBtn');
 const scanOutfitBtn = document.getElementById('scanOutfitBtn');
+const scanBtnLabel = document.getElementById('scanBtnLabel');
 const scanStatusHint = document.getElementById('scanStatusHint');
+const outfitStepCard = document.getElementById('outfitStepCard');
+const outfitReqBadge = document.getElementById('outfitReqBadge');
+const nameInputWrap = document.querySelector('.name-input-wrap');
 const swatchHead = document.getElementById('swatchHead');
 const swatchShirt = document.getElementById('swatchShirt');
 const swatchPants = document.getElementById('swatchPants');
@@ -211,6 +215,7 @@ const state = {
   roomCode: null,
   roomPlayers: [],
   mySignature: null,
+  pendingPvpAction: null, // { type: 'create' } | { type: 'join', code }
 
   // Detection & VFX
   lastBoxes: [],
@@ -1413,7 +1418,41 @@ soloAiBtn.addEventListener('click', async () => {
   pushFeed('AI TARGET LAB — AIM AT A PERSON');
 });
 
-createRoomBtn.addEventListener('click', async () => {
+// Persist player name locally so returning players don't have to re-type
+try {
+  const savedName = localStorage.getItem('lightstrike_name');
+  if (savedName) playerNameInput.value = savedName;
+} catch {}
+
+playerNameInput.addEventListener('input', () => {
+  nameInputWrap?.classList.remove('missing');
+  try {
+    localStorage.setItem('lightstrike_name', playerNameInput.value.trim());
+  } catch {}
+});
+
+function requirePlayerName() {
+  const name = playerNameInput.value.trim();
+  if (!name) {
+    nameInputWrap?.classList.add('missing');
+    playerNameInput.focus();
+    setStatus('Please enter your name in Step 1 first!');
+    sound.playEmpty();
+    return null;
+  }
+  state.playerName = name;
+  return name;
+}
+
+async function launchCreateRoom() {
+  const name = requirePlayerName();
+  if (!name) return;
+  if (!state.mySignature) {
+    state.pendingPvpAction = { type: 'create' };
+    setStatus('Outfit scan is required for PvP — scanning now...');
+    openOutfitScanner();
+    return;
+  }
   sound.unlock();
   compass.start();
   const ok = await prepareEngine({ needAi: true });
@@ -1431,15 +1470,27 @@ createRoomBtn.addEventListener('click', async () => {
     setStatus(err.message);
     setLobbyBusy(false);
   }
-});
+}
+
+createRoomBtn.addEventListener('click', launchCreateRoom);
 
 async function joinRoomByCode(rawCode) {
+  const name = requirePlayerName();
+  if (!name) return;
   const code = normalizeRoomCode(rawCode);
   if (!code) {
+    roomCodeInput.focus();
     setStatus('Enter a valid 4-character room code first.');
+    sound.playEmpty();
     return;
   }
   roomCodeInput.value = code;
+  if (!state.mySignature) {
+    state.pendingPvpAction = { type: 'join', code };
+    setStatus(`Outfit scan required before joining room ${code} — scanning now...`);
+    openOutfitScanner();
+    return;
+  }
   sound.unlock();
   compass.start();
   const ok = await prepareEngine({ needAi: true });
@@ -1546,7 +1597,13 @@ function applyCalibratedSwatches(sig) {
   if (sig.shirt) swatchShirt.style.background = rgbToCss(sig.shirt);
   if (sig.pants) swatchPants.style.background = rgbToCss(sig.pants);
   scanOutfitBtn.classList.add('calibrated');
-  scanStatusHint.textContent = 'YOLO11n Verified ✓';
+  if (scanBtnLabel) scanBtnLabel.textContent = 'RE-SCAN OUTFIT';
+  scanStatusHint.textContent = sig.pants ? 'Head + Shirt + Pants Verified ✓' : 'Head + Shirt Verified ✓';
+  outfitStepCard?.classList.add('done');
+  if (outfitReqBadge) {
+    outfitReqBadge.textContent = 'READY ✓';
+    outfitReqBadge.classList.add('ok');
+  }
 }
 
 function stopCalibLoop() {
@@ -1600,7 +1657,7 @@ function startCalibLoop() {
   tick();
 }
 
-scanOutfitBtn.addEventListener('click', async () => {
+async function openOutfitScanner() {
   sound.unlock();
   setStatus('Opening camera & loading YOLO11n verifier...');
   try {
@@ -1616,10 +1673,16 @@ scanOutfitBtn.addEventListener('click', async () => {
     }
     startCalibLoop();
   } catch (err) {
+    state.pendingPvpAction = null;
     calibOverlay.classList.add('hidden');
     lobbyOverlay.classList.remove('hidden');
     setStatus(`Scan error: ${err.message || err}`);
   }
+}
+
+scanOutfitBtn.addEventListener('click', () => {
+  state.pendingPvpAction = null;
+  openOutfitScanner();
 });
 
 calibFlipBtn.addEventListener('click', async () => {
@@ -1629,10 +1692,11 @@ calibFlipBtn.addEventListener('click', async () => {
 
 calibCancelBtn.addEventListener('click', () => {
   stopCalibLoop();
+  state.pendingPvpAction = null;
   calibOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
-  setStatus('Outfit scan cancelled.');
+  setStatus('Outfit scan cancelled. Scan required before PvP.');
 });
 
 calibCaptureBtn.addEventListener('click', () => {
@@ -1696,9 +1760,18 @@ calibConfirmBtn.addEventListener('click', () => {
   calibOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
-  setStatus('YOLO11n 3-zone outfit verified & locked!');
+  setStatus('Outfit verified & locked!');
   if (state.ws && state.ws.readyState === 1) {
     state.ws.send(JSON.stringify({ type: 'set_signature', signature: pendingConfirmSig }));
+  }
+
+  // If user clicked Create/Join Room before scanning, continue straight into the room!
+  const next = state.pendingPvpAction;
+  state.pendingPvpAction = null;
+  if (next?.type === 'create') {
+    launchCreateRoom();
+  } else if (next?.type === 'join' && next.code) {
+    joinRoomByCode(next.code);
   }
 });
 

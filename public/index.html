@@ -285,13 +285,6 @@
         </div>
       </header>
 
-      <!-- Callsign Strip -->
-      <div class="callsign-bar">
-        <span class="callsign-label">CALLSIGN</span>
-        <input id="playerName" type="text" maxlength="14" placeholder="STRIKER" value="Striker" />
-        <span class="engine-chip">YOLO11n</span>
-      </div>
-
       <!-- Direct Room Invite Banner (shown automatically on ?room=CODE links) -->
       <div id="inviteBanner" class="invite-banner hidden">
         <div class="invite-info">
@@ -305,28 +298,46 @@
         </div>
       </div>
 
-      <!-- Mode Cards -->
-      <section class="mode-stack">
-        <!-- Mode 1: Solo 360° AR Drone Invasion (Zero AI lag, instant 60 FPS!) -->
-        <button id="droneModeBtn" class="mode-card featured">
-          <div class="mode-icon cyan">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
-              <path d="M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/>
-            </svg>
-          </div>
-          <div class="mode-info">
-            <div class="mode-title-row">
-              <strong>DRONE INVASION</strong>
-              <span class="tag-pill green">60 FPS • INSTANT</span>
-            </div>
-            <span>360° AR drones around your room — turn &amp; shoot waves</span>
-          </div>
-          <span class="mode-arrow">›</span>
-        </button>
+      <!-- Step 1: Clearly Visible Editable Player Name -->
+      <div class="setup-card">
+        <div class="step-label">
+          <span class="step-num">1</span>
+          <span>ENTER YOUR NAME</span>
+        </div>
+        <div class="name-input-wrap">
+          <svg class="name-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"/>
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+          <input id="playerName" type="text" maxlength="14" placeholder="Type your name here..." autocomplete="off" />
+        </div>
+      </div>
 
-        <!-- Mode 2: Live PvP vs Friends (YOLO11n Person Detection) -->
+      <!-- Step 2: Mandatory Outfit Scan for PvP -->
+      <div id="outfitStepCard" class="setup-card outfit-step">
+        <div class="step-head-row">
+          <div class="step-label">
+            <span class="step-num">2</span>
+            <span>SCAN YOUR OUTFIT</span>
+          </div>
+          <span id="outfitReqBadge" class="req-badge">REQUIRED FOR PVP</span>
+        </div>
+        <div class="outfit-strip">
+          <button id="scanOutfitBtn" class="btn-scan" type="button">
+            <span id="scanBtnLabel">TAP TO SCAN OUTFIT</span>
+            <small id="scanStatusHint">Verifies your Head, Shirt &amp; Pants with YOLO11n</small>
+          </button>
+          <div class="swatch-trio" aria-label="Calibrated Outfit Swatches">
+            <span class="swatch-chip" title="Head/Hair"><i id="swatchHead"></i>H</span>
+            <span class="swatch-chip" title="Shirt"><i id="swatchShirt"></i>S</span>
+            <span class="swatch-chip" title="Pants"><i id="swatchPants"></i>P</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Pick How to Play -->
+      <section class="mode-stack">
+        <!-- PvP Friends Card -->
         <div class="mode-card pvp-panel">
           <div class="pvp-head">
             <div class="mode-icon amber">
@@ -339,53 +350,49 @@
             </div>
             <div class="mode-info">
               <div class="mode-title-row">
-                <strong>PVP ARENA (FRIENDS)</strong>
+                <strong>PLAY WITH FRIENDS (PVP)</strong>
                 <span class="tag-pill amber">YOLO11n AI</span>
               </div>
-              <span>Point at real friends &amp; tag them — no wearables</span>
+              <span>Create a room, share link, and tag real friends</span>
             </div>
           </div>
 
-          <div class="pvp-actions">
-            <button id="createRoomBtn" class="btn-hero">CREATE ROOM</button>
-            <div class="join-group">
-              <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE" />
-              <button id="joinRoomBtn" class="btn-join">JOIN</button>
-            </div>
-          </div>
+          <button id="createRoomBtn" class="btn-hero btn-full" type="button">CREATE NEW ROOM</button>
 
-          <div class="outfit-strip">
-            <button id="scanOutfitBtn" class="btn-scan" type="button">
-              <span>SCAN MY OUTFIT</span>
-              <small id="scanStatusHint">3+ Players • Head/Shirt/Pants</small>
-            </button>
-            <div class="swatch-trio" aria-label="Calibrated Outfit Swatches">
-              <span class="swatch-chip" title="Head/Hair"><i id="swatchHead"></i>H</span>
-              <span class="swatch-chip" title="Shirt"><i id="swatchShirt"></i>S</span>
-              <span class="swatch-chip" title="Pants"><i id="swatchPants"></i>P</span>
-            </div>
+          <div class="join-row">
+            <input id="roomCodeInput" type="text" maxlength="4" placeholder="ENTER 4-LETTER CODE" autocomplete="off" />
+            <button id="joinRoomBtn" class="btn-join" type="button">JOIN ROOM</button>
           </div>
         </div>
 
-        <!-- Mode 3: Solo AI Target Practice -->
-        <button id="soloAiBtn" class="mode-card compact">
-          <div class="mode-icon red">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="9"/>
-              <circle cx="12" cy="12" r="4"/>
-              <line x1="12" y1="1" x2="12" y2="5"/>
-              <line x1="12" y1="19" x2="12" y2="23"/>
-            </svg>
-          </div>
-          <div class="mode-info">
-            <div class="mode-title-row">
-              <strong>AI PERSON TARGET LAB</strong>
-              <span class="tag-pill">HEADSHOT TEST</span>
+        <!-- Solo Modes Row -->
+        <div class="solo-grid">
+          <button id="droneModeBtn" class="mode-card featured solo-tile" type="button">
+            <div class="mode-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+              </svg>
             </div>
-            <span>Test YOLO11n live person lock &amp; headshots solo</span>
-          </div>
-          <span class="mode-arrow">›</span>
-        </button>
+            <div class="mode-info">
+              <strong>DRONE INVASION</strong>
+              <span>Solo 60 FPS AR waves</span>
+            </div>
+          </button>
+
+          <button id="soloAiBtn" class="mode-card compact solo-tile" type="button">
+            <div class="mode-icon red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="4"/>
+              </svg>
+            </div>
+            <div class="mode-info">
+              <strong>AI TARGET LAB</strong>
+              <span>Test person lock solo</span>
+            </div>
+          </button>
+        </div>
       </section>
 
       <!-- Collapsible Lite Settings -->

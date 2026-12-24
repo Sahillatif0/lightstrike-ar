@@ -848,6 +848,180 @@ html, body {
   padding: 0 13px;
 }
 
+/* Step 1 & Step 2 Setup Cards (Clear, Unmistakable First Interface) */
+.setup-card {
+  background: rgba(12, 19, 34, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 15px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.setup-card.outfit-step {
+  border-color: rgba(255, 176, 32, 0.45);
+}
+.setup-card.outfit-step.done {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.step-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.step-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #e2e8f0;
+}
+
+.step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(34, 211, 238, 0.18);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  color: var(--cyan);
+  display: inline-grid;
+  place-items: center;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.req-badge {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(255, 176, 32, 0.18);
+  color: var(--amber);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+}
+.req-badge.ok {
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+/* Highly Visible Editable Name Input */
+.name-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #040914;
+  border: 1.5px solid rgba(34, 211, 238, 0.48);
+  border-radius: 11px;
+  padding: 10px 12px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.name-input-wrap:focus-within {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18);
+}
+.name-input-wrap.missing {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.22);
+}
+
+.name-ico {
+  width: 17px;
+  height: 17px;
+  color: var(--cyan);
+  flex-shrink: 0;
+}
+
+.name-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.name-input-wrap input::placeholder {
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* Improved PvP Full-Width Controls & 2-Column Solo Tiles */
+.btn-full {
+  width: 100%;
+  padding: 13px 14px;
+  font-size: 13px;
+}
+
+.join-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.join-row input {
+  background: #040914;
+  border: 1.5px solid rgba(148, 163, 184, 0.32);
+  border-radius: 11px;
+  padding: 11px 12px;
+  color: #fff;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.join-row input:focus { border-color: var(--cyan); }
+.join-row input::placeholder {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  font-weight: 700;
+}
+.join-row .btn-join {
+  padding: 0 16px;
+}
+
+.solo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.solo-tile {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px;
+  gap: 9px;
+}
+.solo-tile .mode-icon {
+  width: 36px;
+  height: 36px;
+}
+.solo-tile .mode-info strong {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.solo-tile .mode-info span {
+  font-size: 11px;
+}
+
 /* Mission Mode Cards */
 .mode-stack {
   display: flex;
