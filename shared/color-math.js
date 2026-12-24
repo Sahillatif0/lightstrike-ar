@@ -145,17 +145,44 @@ export function oppositeHeadingPenalty(shooterYaw, candidateYaw) {
  * Matches a shot's multi-zone visual signature + shooter compass heading against
  * all alive opponents in a multiplayer room.
  *
- * Returns { target, confidence (0..1), reason, breakdown }
+ * Options:
+ * - maxVisualDistance: reject unrelated bystanders/TV/mirrors when calibrated
+ *   visual distance exceeds this threshold (default 0.44).
+ * - shooterTeam: when set ('red' | 'blue'), ignores friendly teammates.
+ *
+ * Returns { target, confidence (0..1), reason, rejected?, breakdown }
  */
-export function matchTargetPlayer(shotSignature, shooterHeading, enemies) {
-  if (!Array.isArray(enemies) || enemies.length === 0) {
-    return { target: null, confidence: 0, reason: 'none', breakdown: [] };
-  }
-  if (enemies.length === 1) {
-    return { target: enemies[0], confidence: 1, reason: '1v1', breakdown: [] };
+export function matchTargetPlayer(shotSignature, shooterHeading, enemies, options = {}) {
+  const { maxVisualDistance = 0.44, shooterTeam = null } = options;
+
+  const validEnemies = Array.isArray(enemies)
+    ? enemies.filter((e) => !shooterTeam || !e.team || e.team !== shooterTeam)
+    : [];
+
+  if (validEnemies.length === 0) {
+    return { target: null, confidence: 0, reason: 'none', rejected: false, breakdown: [] };
   }
 
-  const scored = enemies.map((enemy) => {
+  // In 1v1: still reject obvious bystanders if BOTH shot & opponent have calibrated visual signatures
+  if (validEnemies.length === 1) {
+    const solo = validEnemies[0];
+    const enemySig = solo.signature || (solo.shirtRgb ? { shirt: solo.shirtRgb } : null);
+    if (shotSignature && enemySig) {
+      const vis = computeMultiZoneDistance(shotSignature, enemySig);
+      if (vis.score > maxVisualDistance) {
+        return {
+          target: null,
+          confidence: 0,
+          reason: 'bystander-rejected',
+          rejected: true,
+          breakdown: [{ id: solo.id, name: solo.name, visualScore: Number(vis.score.toFixed(3)) }],
+        };
+      }
+    }
+    return { target: solo, confidence: 1, reason: '1v1', rejected: false, breakdown: [] };
+  }
+
+  const scored = validEnemies.map((enemy) => {
     const enemySig = enemy.signature || (enemy.shirtRgb ? { shirt: enemy.shirtRgb } : null);
     const hasVisual = Boolean(shotSignature && enemySig);
     const vis = hasVisual
@@ -194,6 +221,23 @@ export function matchTargetPlayer(shotSignature, shooterHeading, enemies) {
   const best = scored[0];
   const second = scored[1];
 
+  // Bystander / TV / Mirror filter: if best calibrated match is still far off, reject the hit!
+  if (best.hasVisual && best.visualScore > maxVisualDistance) {
+    return {
+      target: null,
+      confidence: 0,
+      reason: 'bystander-rejected',
+      rejected: true,
+      breakdown: scored.map((s) => ({
+        id: s.enemy.id,
+        name: s.enemy.name,
+        visualScore: Number(s.visualScore.toFixed(3)),
+        compassPen: Number(s.compassPen.toFixed(3)),
+        combined: Number(s.combined.toFixed(3)),
+      })),
+    };
+  }
+
   const margin = second ? Math.max(0, second.combined - best.combined) : 0.5;
   const confidence = Math.max(0.35, Math.min(0.99, 0.55 + margin * 1.4 - best.combined * 0.25));
 
@@ -214,6 +258,7 @@ export function matchTargetPlayer(shotSignature, shooterHeading, enemies) {
     target: best.enemy,
     confidence: Number(confidence.toFixed(2)),
     reason,
+    rejected: false,
     breakdown: scored.map((s) => ({
       id: s.enemy.id,
       name: s.enemy.name,
