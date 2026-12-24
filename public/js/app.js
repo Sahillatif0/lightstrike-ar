@@ -88,6 +88,17 @@ const inviteMeta = document.getElementById('inviteMeta');
 const inviteJoinBtn = document.getElementById('inviteJoinBtn');
 const inviteDismissBtn = document.getElementById('inviteDismissBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
+const timerPill = document.getElementById('timerPill');
+const lbRescanBtn = document.getElementById('lbRescanBtn');
+const lbTeamBtn = document.getElementById('lbTeamBtn');
+const victoryOverlay = document.getElementById('victoryOverlay');
+const victoryHeadline = document.getElementById('victoryHeadline');
+const victorySub = document.getElementById('victorySub');
+const victoryRematchBtn = document.getElementById('victoryRematchBtn');
+const victoryLobbyBtn = document.getElementById('victoryLobbyBtn');
+const pvpMatchModeSelect = document.getElementById('pvpMatchMode');
+const pvpWinKillsSelect = document.getElementById('pvpWinKills');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
 const soundOnIcon = document.getElementById('soundOnIcon');
@@ -478,9 +489,35 @@ async function startCamera() {
   }
 
   videoEl.srcObject = state.stream;
+  videoEl.classList.toggle('mirrored', state.facingMode === 'user');
   await videoEl.play();
   prevGray = null;
 }
+
+// ---------- Screen Wake Lock & Fullscreen (Prevents mobile dimming mid-match) ----------
+let wakeLockSentinel = null;
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+  } catch {}
+}
+function releaseWakeLock() {
+  if (wakeLockSentinel) {
+    wakeLockSentinel.release().catch(() => {});
+    wakeLockSentinel = null;
+  }
+}
+
+function toggleFullscreen() {
+  const docEl = document.documentElement;
+  if (!document.fullscreenElement) {
+    (docEl.requestFullscreen || docEl.webkitRequestFullscreen)?.call(docEl)?.catch?.(() => {});
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+  }
+}
+fullscreenBtn?.addEventListener('click', toggleFullscreen);
 
 // ---------- Gimbal-Free Motion Sensor Engine ----------
 function initMotionSensors() {
@@ -856,7 +893,7 @@ async function handleFire() {
     }
   }
 
-  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05);
+  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user');
   if (hitPerson) {
     bolt.hit = true;
     bolt.color = hitPerson.isHeadshot ? '#ffb020' : '#22d3ee';
@@ -897,7 +934,7 @@ function startDetectLoop() {
     if (res) {
       state.lastBoxes = res.boxes;
       perfPill.textContent = `${res.inferenceMs}ms`;
-      const hit = detector.checkCrosshairHit(res.boxes, videoEl, viewW, viewH, 0.05);
+      const hit = detector.checkCrosshairHit(res.boxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user');
       state.lockedTarget = hit;
       crosshair.classList.toggle('locked', Boolean(hit));
       crosshair.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
@@ -964,7 +1001,7 @@ function renderLoop(now) {
     // 1. Tactical YOLO11n Person Brackets (PvP & AI Target Lab)
     if (state.mode !== 'drones' && state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
       for (const b of state.lastBoxes) {
-        const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH);
+        const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH, state.facingMode === 'user');
         const w = sb.sx2 - sb.sx1;
         const h = sb.sy2 - sb.sy1;
         const corner = Math.min(24, w * 0.22, h * 0.22);

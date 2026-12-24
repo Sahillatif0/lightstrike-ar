@@ -333,10 +333,10 @@ export class YoloPersonDetector {
     }
   }
 
-  checkCrosshairHit(boxes, videoEl, viewportW, viewportH, aimRadius = 0.045) {
+  checkCrosshairHit(boxes, videoEl, viewportW, viewportH, aimRadius = 0.045, mirrored = false) {
     if (!boxes || boxes.length === 0 || !videoEl || !videoEl.videoWidth) return null;
 
-    const screenBoxes = boxes.map((b) => this.mapBoxToViewport(b, videoEl, viewportW, viewportH));
+    const screenBoxes = boxes.map((b) => this.mapBoxToViewport(b, videoEl, viewportW, viewportH, mirrored));
     const cx = viewportW * 0.5;
     const cy = viewportH * 0.5;
     const rad = Math.min(viewportW, viewportH) * aimRadius;
@@ -361,7 +361,7 @@ export class YoloPersonDetector {
     return bestHit;
   }
 
-  mapBoxToViewport(box, videoEl, viewportW, viewportH) {
+  mapBoxToViewport(box, videoEl, viewportW, viewportH, mirrored = false) {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
     const videoAspect = vw / vh;
@@ -380,11 +380,20 @@ export class YoloPersonDetector {
       offsetY = 0;
     }
 
+    let sx1 = offsetX + box.x1 * drawW;
+    let sx2 = offsetX + box.x2 * drawW;
+    if (mirrored) {
+      const mx1 = viewportW - sx2;
+      const mx2 = viewportW - sx1;
+      sx1 = mx1;
+      sx2 = mx2;
+    }
+
     return {
       ...box,
-      sx1: offsetX + box.x1 * drawW,
+      sx1,
       sy1: offsetY + box.y1 * drawH,
-      sx2: offsetX + box.x2 * drawW,
+      sx2,
       sy2: offsetY + box.y2 * drawH,
     };
   }
