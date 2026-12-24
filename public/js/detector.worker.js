@@ -46,6 +46,66 @@ function nms(boxes) {
   return kept;
 }
 
+const WORKER_ZONES = {
+  head:  { yStart: 0.03, yEnd: 0.16, xPad: 0.28 },
+  shirt: { yStart: 0.28, yEnd: 0.56, xPad: 0.22 },
+  pants: { yStart: 0.64, yEnd: 0.90, xPad: 0.24 },
+};
+
+function sampleWorkerBand(rgba, size, px1, py1, px2, py2, band) {
+  const bw = px2 - px1;
+  const bh = py2 - py1;
+  if (bw < 3 || bh < 3) return null;
+
+  const x0 = Math.max(0, Math.floor(px1 + bw * band.xPad));
+  const x1 = Math.min(size - 1, Math.ceil(px2 - bw * band.xPad));
+  const y0 = Math.max(0, Math.floor(py1 + bh * band.yStart));
+  const y1 = Math.min(size - 1, Math.ceil(py1 + bh * band.yEnd));
+  if (x1 <= x0 || y1 <= y0) return null;
+
+  const stepX = Math.max(1, Math.floor((x1 - x0) / 6));
+  const stepY = Math.max(1, Math.floor((y1 - y0) / 6));
+  const samples = [];
+
+  for (let y = y0; y <= y1; y += stepY) {
+    for (let x = x0; x <= x1; x += stepX) {
+      const idx = (y * size + x) * 4;
+      const r = rgba[idx];
+      const g = rgba[idx + 1];
+      const b = rgba[idx + 2];
+      samples.push({ r, g, b, luma: r * 0.299 + g * 0.587 + b * 0.114 });
+    }
+  }
+
+  if (samples.length === 0) return null;
+  samples.sort((a, b) => a.luma - b.luma);
+  const trim = Math.floor(samples.length * 0.15);
+  const end = Math.max(trim + 1, samples.length - trim);
+
+  let sr = 0, sg = 0, sb = 0, count = 0;
+  for (let i = trim; i < end; i++) {
+    sr += samples[i].r;
+    sg += samples[i].g;
+    sb += samples[i].b;
+    count++;
+  }
+  return [Math.round(sr / count), Math.round(sg / count), Math.round(sb / count)];
+}
+
+function sampleMultiZoneSignature(rgba, size, padX, padY, nw, nh, box) {
+  const px1 = padX + box.x1 * nw;
+  const py1 = padY + box.y1 * nh;
+  const px2 = padX + box.x2 * nw;
+  const py2 = padY + box.y2 * nh;
+
+  const head = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.head);
+  const shirt = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.shirt);
+  const pants = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.pants);
+  const aspectRatio = Number(((box.x2 - box.x1) / Math.max(0.01, box.y2 - box.y1)).toFixed(2));
+
+  return { head, shirt, pants, aspectRatio };
+}
+
 function sampleTorsoRgb(rgba, size, padX, padY, nw, nh, box) {
   const cx = Math.floor(padX + ((box.x1 + box.x2) * 0.5) * nw);
   const cy = Math.floor(padY + (box.y1 + (box.y2 - box.y1) * 0.45) * nh);
