@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b12" />
+  <title>LightStrike Lite — YOLO11n Camera Laser Tag</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Live Camera Feed -->
+  <video id="camera" autoplay playsinline muted></video>
+  <!-- 2D Tactical Overlay, Blaster, Lasers & Solo Drones -->
+  <canvas id="fxCanvas"></canvas>
+  <!-- Hit Damage Vignette -->
+  <div id="damageFlash"></div>
+
+  <!-- Center Crosshair -->
+  <div id="crosshair" class="hidden">
+    <div class="ring"></div>
+    <div class="dot"></div>
+  </div>
+  <div id="lockLabel">TARGET LOCKED</div>
+
+  <!-- Kill Feed -->
+  <div id="killFeed"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="hp-card">
+          <div class="hp-row">
+            <span id="playerLabel">PLAYER</span>
+            <span id="hpText">100 HP</span>
+          </div>
+          <div class="hp-bar"><div id="hpFill" class="hp-fill"></div></div>
+        </div>
+        <div class="stats-row">
+          <div id="roomPill" class="pill accent">SOLO RANGE</div>
+          <div id="scorePill" class="pill">KILLS: 0</div>
+          <div id="perfPill" class="pill">AI: -- ms</div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="icon-row">
+          <button id="flipCamBtn" class="icon-btn" title="Switch Camera">FLIP</button>
+          <button id="boxesBtn" class="icon-btn" title="Toggle Target Boxes">BOX: ON</button>
+          <button id="muteBtn" class="icon-btn" title="Toggle Sound">SFX</button>
+          <button id="exitBtn" class="icon-btn" title="Back to Lobby">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="ammo-panel">
+        <div class="ammo-count"><span id="ammoNum">12</span> <span>/ 12 PULSE</span></div>
+        <button id="reloadBtn" class="reload-btn">RELOAD</button>
+      </div>
+      <button id="fireBtn">FIRE</button>
+    </div>
+  </div>
+
+  <!-- Respawn Screen -->
+  <div id="respawnOverlay" class="overlay hidden">
+    <div class="card">
+      <h2>ELIMINATED</h2>
+      <p id="respawnMsg" class="subtitle">Respawning in 3 seconds...</p>
+    </div>
+  </div>
+
+  <!-- Lobby / Setup Overlay -->
+  <div id="lobbyOverlay" class="overlay">
+    <div class="card">
+      <div class="brand">
+        <h1>LIGHTSTRIKE LITE</h1>
+        <span class="badge">YOLO11n • NO ARKIT</span>
+      </div>
+      <p class="subtitle">
+        Point your phone camera at friends and shoot — no ARCore, no ARKit, no markers to wear.
+      </p>
+
+      <div class="field">
+        <label for="playerName">Your Callsign</label>
+        <input id="playerName" type="text" maxlength="16" placeholder="e.g. Ghost" value="Striker" />
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label for="inputSizeSelect">AI Resolution</label>
+          <select id="inputSizeSelect">
+            <option value="256">256px (Ultra-Lite 2GB)</option>
+            <option value="320" selected>320px (Balanced)</option>
+            <option value="416">416px (Sharp)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="detectModeSelect">AI Scan Mode</label>
+          <select id="detectModeSelect">
+            <option value="live" selected>Live Lock (4 FPS)</option>
+            <option value="trigger">On-Fire Only (Min RAM)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row-2" style="margin-top: 6px;">
+        <button id="createRoomBtn" class="btn btn-primary">Create PvP Room</button>
+        <button id="soloRangeBtn" class="btn btn-secondary">Solo Test / Drones</button>
+      </div>
+
+      <div class="divider">or join a friend's room</div>
+
+      <div class="row-2">
+        <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE (e.g. K7QX)" style="text-transform:uppercase; font-weight:800; letter-spacing:0.12em;" />
+        <button id="joinRoomBtn" class="btn btn-secondary">Join Room</button>
+      </div>
+
+      <div id="statusBox" class="status-box">Ready. Tap a mode to start camera &amp; load YOLO11n.</div>
+    </div>
+  </div>
+
+  <!-- Local ONNX Runtime Web (WASM-only build: 53 KB) -->
+  <script src="/ort/ort.wasm.min.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
