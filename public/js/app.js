@@ -5,6 +5,7 @@ import { CompassTracker } from './compass.js';
 import { matchTargetPlayer } from '/shared/color-math.js';
 import { rankPlayers } from '/shared/leaderboard.js';
 import { validateScanCandidate } from '/shared/scan-validator.js';
+import { buildRoomInviteUrl, parseRoomCodeFromUrl, normalizeRoomCode } from '/shared/invite-link.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -73,6 +74,12 @@ const lbRows = document.getElementById('lbRows');
 const lbCloseBtn = document.getElementById('lbCloseBtn');
 const lbResumeBtn = document.getElementById('lbResumeBtn');
 const lbResetBtn = document.getElementById('lbResetBtn');
+const lbShareBtn = document.getElementById('lbShareBtn');
+const inviteBanner = document.getElementById('inviteBanner');
+const inviteTitle = document.getElementById('inviteTitle');
+const inviteMeta = document.getElementById('inviteMeta');
+const inviteJoinBtn = document.getElementById('inviteJoinBtn');
+const inviteDismissBtn = document.getElementById('inviteDismissBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
@@ -432,18 +439,33 @@ async function startCamera() {
     throw new Error('Camera API unavailable. Open via HTTPS on mobile.');
   }
 
-  // Lightweight 480p stream keeps GPU texture uploads super cheap on low-RAM phones
-  const constraints = {
-    audio: false,
-    video: {
-      facingMode: { ideal: state.facingMode },
-      width: { ideal: 640, max: 854 },
-      height: { ideal: 480, max: 480 },
-      frameRate: { ideal: 30, max: 30 },
+  // Soft ideal constraints (never hard `max`) with graceful fallback so front cameras never throw OverconstrainedError
+  const attempts = [
+    {
+      audio: false,
+      video: {
+        facingMode: { ideal: state.facingMode },
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+      },
     },
-  };
+    { audio: false, video: { facingMode: state.facingMode } },
+    { audio: false, video: true },
+  ];
 
-  state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+  let lastErr = null;
+  for (const constraints of attempts) {
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!state.stream) {
+    throw lastErr || new Error('Could not open camera.');
+  }
+
   videoEl.srcObject = state.stream;
   await videoEl.play();
   prevGray = null;
@@ -633,8 +655,14 @@ function handleServerMessage(msg) {
   } else if (msg.type === 'joined') {
     state.playerId = msg.playerId;
     syncRoomState(msg.room);
+    if (msg.room?.code) {
+      try {
+        history.replaceState(null, '', `/?room=${msg.room.code}`);
+      } catch {}
+    }
+    inviteBanner.classList.add('hidden');
     enterArena();
-    pushFeed(`ROOM ${msg.room.code} LIVE`);
+    pushFeed(`ROOM ${msg.room.code} LIVE — TAP CODE TO SHARE LINK`);
   } else if (msg.type === 'room_state') {
     syncRoomState(msg.room);
   } else if (msg.type === 'player_heading') {
@@ -1339,6 +1367,10 @@ function exitToLobby() {
     state.ws.close();
     state.ws = null;
   }
+  state.roomCode = null;
+  try {
+    history.replaceState(null, '', '/');
+  } catch {}
   setStatus('Select a mission to deploy camera.');
 }
 
@@ -1390,12 +1422,13 @@ createRoomBtn.addEventListener('click', async () => {
   }
 });
 
-joinRoomBtn.addEventListener('click', async () => {
-  const code = roomCodeInput.value.trim().toUpperCase();
-  if (code.length < 4) {
-    setStatus('Enter a 4-letter room code first.');
+async function joinRoomByCode(rawCode) {
+  const code = normalizeRoomCode(rawCode);
+  if (!code) {
+    setStatus('Enter a valid 4-character room code first.');
     return;
   }
+  roomCodeInput.value = code;
   sound.unlock();
   const ok = await prepareEngine({ needAi: true });
   if (!ok) return;
@@ -1413,7 +1446,80 @@ joinRoomBtn.addEventListener('click', async () => {
     setStatus(err.message);
     setLobbyBusy(false);
   }
+}
+
+joinRoomBtn.addEventListener('click', () => joinRoomByCode(roomCodeInput.value));
+
+inviteJoinBtn.addEventListener('click', () => {
+  const code = inviteJoinBtn.dataset.code || roomCodeInput.value;
+  joinRoomByCode(code);
 });
+
+inviteDismissBtn.addEventListener('click', () => {
+  inviteBanner.classList.add('hidden');
+  try { history.replaceState(null, '', '/'); } catch {}
+});
+
+async function shareRoomInviteLink() {
+  if (!state.roomCode) return;
+  const inviteUrl = buildRoomInviteUrl(location.origin, state.roomCode);
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `Join LightStrike Room ${state.roomCode}`,
+        text: `Join my LightStrike AR Laser Tag room (${state.roomCode}):`,
+        url: inviteUrl,
+      });
+      pushFeed(`SHARED INVITE LINK (${state.roomCode})`);
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(inviteUrl);
+    } else {
+      window.prompt('Copy invite link:', inviteUrl);
+    }
+    pushFeed(`INVITE LINK COPIED (${state.roomCode})`, 'headshot');
+  } catch {
+    window.prompt('Copy invite link:', inviteUrl);
+  }
+}
+
+async function checkUrlRoomInvite() {
+  const code = parseRoomCodeFromUrl(location.href);
+  if (!code) return;
+
+  roomCodeInput.value = code;
+  inviteJoinBtn.dataset.code = code;
+  inviteTitle.textContent = `JOIN ROOM ${code}`;
+  inviteBanner.classList.remove('hidden', 'expired');
+  inviteMeta.textContent = 'Checking live room...';
+  setStatus(`Invite link detected for room ${code}. Tap JOIN NOW!`);
+
+  try {
+    const resp = await fetch(`/api/room/${code}`);
+    if (!resp.ok) return;
+    const info = await resp.json();
+    if (info.exists) {
+      const names = info.players?.length ? ` (${info.players.slice(0, 3).join(', ')})` : '';
+      inviteMeta.textContent = `${info.playerCount} player${info.playerCount === 1 ? '' : 's'} live${names}`;
+      inviteJoinBtn.disabled = false;
+    } else {
+      inviteBanner.classList.add('expired');
+      inviteMeta.textContent = 'This room has ended or not started yet.';
+      inviteJoinBtn.disabled = false;
+    }
+  } catch {
+    inviteMeta.textContent = 'Tap JOIN NOW to connect with camera.';
+  }
+}
+
+checkUrlRoomInvite();
 
 // 1-Tap YOLO11n-Verified Multi-Zone Outfit Calibration
 let calibActive = false;
@@ -1603,11 +1709,11 @@ lbResetBtn.addEventListener('click', () => {
     state.ws.send(JSON.stringify({ type: 'reset_match' }));
   }
 });
+lbShareBtn.addEventListener('click', shareRoomInviteLink);
 
 roomPill.addEventListener('click', () => {
-  if (state.roomCode && navigator.clipboard) {
-    navigator.clipboard.writeText(state.roomCode).catch(() => {});
-    pushFeed(`COPIED ROOM CODE: ${state.roomCode}`);
+  if (state.roomCode) {
+    shareRoomInviteLink();
   }
 });
 

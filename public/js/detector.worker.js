@@ -1,7 +1,7 @@
-// Background Web Worker for YOLO11n person detection
+// Background ES Module Web Worker for YOLO11n person detection
 // Keeps the main UI thread 100% unblocked for silky 60 FPS firing, recoil, and AR drones!
 
-importScripts('/ort/ort.wasm.min.js');
+import * as ort from '/ort/ort.wasm.min.mjs';
 
 let session = null;
 let inputName = 'images';
