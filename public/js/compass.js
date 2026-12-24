@@ -17,9 +17,14 @@ export function extractCompassHeading(event) {
 }
 
 export class CompassTracker {
-  constructor() {
+  constructor({ onHeading = null, emitIntervalMs = 250, smoothFactor = 0.28 } = {}) {
     this.headingDeg = null;
     this.active = false;
+    this.onHeading = onHeading;
+    this.emitIntervalMs = emitIntervalMs;
+    this.smoothFactor = smoothFactor;
+    this._lastEmitMs = 0;
+    this._lastEmittedDeg = null;
     this._boundHandler = null;
   }
 
@@ -48,7 +53,23 @@ export class CompassTracker {
   }
 
   _ingestHeading(rawDeg) {
-    this.headingDeg = rawDeg;
+    if (this.headingDeg === null) {
+      this.headingDeg = rawDeg;
+    } else {
+      // Shortest-arc circular exponential smoothing (handles 359 -> 1 deg wrap cleanly)
+      let delta = ((rawDeg - this.headingDeg + 540) % 360) - 180;
+      this.headingDeg = (this.headingDeg + delta * this.smoothFactor + 360) % 360;
+    }
+
+    const now = performance.now();
+    if (this.onHeading && now - this._lastEmitMs >= this.emitIntervalMs) {
+      const rounded = Math.round(this.headingDeg);
+      if (this._lastEmittedDeg === null || Math.abs(rounded - this._lastEmittedDeg) >= 3) {
+        this._lastEmitMs = now;
+        this._lastEmittedDeg = rounded;
+        this.onHeading(rounded);
+      }
+    }
   }
 
   stop() {
