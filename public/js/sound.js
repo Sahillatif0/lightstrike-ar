@@ -22,8 +22,8 @@ class SoundEngine {
     }
   }
 
-  playLaser() {
-    this.vibrate(22);
+  playLaser(pitchHz = 960) {
+    this.vibrate(pitchHz < 550 ? 40 : 22);
     if (this.muted) return;
     this.unlock();
     if (!this.ctx) return;
@@ -31,17 +31,38 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(980, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.13);
+    osc.type = pitchHz < 450 ? 'square' : 'sawtooth';
+    osc.frequency.setValueAtTime(pitchHz, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(80, pitchHz * 0.14), now + (pitchHz < 550 ? 0.18 : 0.13));
 
     gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (pitchHz < 550 ? 0.19 : 0.14));
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.15);
+    osc.stop(now + 0.2);
+  }
+
+  playStreak() {
+    this.vibrate([25, 25, 45]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [660, 880, 1320].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
   }
 
   playHit(isHeadshot = false) {

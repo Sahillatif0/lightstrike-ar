@@ -184,6 +184,112 @@ html, body {
   transition: opacity 0.12s ease-out;
 }
 #damageFlash.active { opacity: 1; }
+#damageFlash.low-hp {
+  opacity: 0.42;
+  animation: hpPulse 1.1s ease-in-out infinite;
+}
+@keyframes hpPulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.6; }
+}
+
+/* PUBG Directional Damage Arc around Crosshair */
+.hit-dir-arc {
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  border: 5px solid transparent;
+  border-top-color: var(--red);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease-out;
+}
+.hit-dir-arc.show { opacity: 1; }
+
+/* Circular Reload Progress Ring around Crosshair */
+.reload-ring {
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+/* PUBG Kill-Streak Announcer Banner */
+.streak-banner {
+  position: fixed;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  pointer-events: none;
+  font-size: 24px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: var(--amber);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+  background: rgba(9, 14, 24, 0.82);
+  border-top: 2px solid var(--amber);
+  border-bottom: 2px solid var(--amber);
+  padding: 5px 22px;
+  animation: streakPop 0.22s ease-out;
+}
+@keyframes streakPop {
+  from { opacity: 0; transform: translateX(-50%) scale(0.75); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+/* Weapon Picker in Lobby & Quick Swap in Ammo Module */
+.ammo-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.weap-mini-btn {
+  background: rgba(255, 176, 32, 0.16);
+  border: 1px solid rgba(255, 176, 32, 0.5);
+  border-radius: 6px;
+  padding: 2px 7px;
+  color: var(--amber);
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.gl-weapon-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.weap-chip {
+  background: rgba(9, 15, 28, 0.9);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 9px;
+  padding: 6px 4px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+}
+.weap-chip strong {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+.weap-chip span { font-size: 8px; font-weight: 700; }
+.weap-chip.active {
+  background: rgba(255, 176, 32, 0.14);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.weap-chip.active strong { color: #fff; }
 
 /* Zero-Filter GPU-Accelerated First-Person Blaster */
 #blasterRig {

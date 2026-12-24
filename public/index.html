@@ -4,7 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#050811" />
-  <title>LightStrike Lite — AR Laser Tag</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <title>LightStrike AR — Laser Tag</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -74,8 +78,13 @@
     </svg>
   </div>
 
-  <!-- Center Precision Crosshair + Hitmarker -->
+  <!-- Center Precision Crosshair + Hitmarker + Reload Ring + PUBG Directional Damage Arc -->
   <div id="crosshair" class="hidden">
+    <div id="hitDirArc" class="hit-dir-arc"></div>
+    <svg id="reloadRing" class="reload-ring hidden" viewBox="0 0 80 80">
+      <circle cx="40" cy="40" r="35" fill="none" stroke="rgba(34,211,238,0.2)" stroke-width="3.5"/>
+      <circle id="reloadRingProg" cx="40" cy="40" r="35" fill="none" stroke="#22d3ee" stroke-width="3.5" stroke-dasharray="220" stroke-dashoffset="220" stroke-linecap="round"/>
+    </svg>
     <div class="ring-outer"></div>
     <div class="ring-inner"></div>
     <span class="tick tick-t"></span>
@@ -88,6 +97,8 @@
     <div class="dot"></div>
   </div>
   <div id="lockLabel">TARGET LOCKED</div>
+  <!-- PUBG Kill-Streak Banner -->
+  <div id="streakBanner" class="streak-banner hidden">DOUBLE KILL!</div>
 
   <!-- Kill Feed -->
   <div id="killFeed"></div>
@@ -187,10 +198,13 @@
 
     <!-- Customizable PUBG Controls Layer (every control is freely draggable & resizable!) -->
     <div id="controlsLayer" class="controls-layer">
-      <!-- Reload & Ammo Module -->
+      <!-- Reload & Ammo Module (with live Weapon Label + Quick Swap) -->
       <div id="reloadControl" class="ctrl-item ammo-module" data-control="reload">
-        <div class="ammo-readout">
-          <span id="ammoNum">12</span><span class="ammo-slash">/ 12</span>
+        <div class="ammo-top-row">
+          <div class="ammo-readout">
+            <span id="ammoNum">24</span><span id="ammoMaxSlash" class="ammo-slash">/ 24</span>
+          </div>
+          <button id="weaponCycleBtn" class="weap-mini-btn" type="button" title="Switch Weapon">M4</button>
         </div>
         <div id="ammoPips" class="ammo-pips"></div>
         <button id="reloadBtn" class="reload-btn" type="button">RELOAD</button>
@@ -554,6 +568,19 @@
               <span id="scanBtnLabel" class="gl-scan-cta">SCAN ▸</span>
             </button>
             <small id="scanStatusHint" class="gl-scan-sub">Scan to dress character</small>
+          </div>
+
+          <!-- 3-Weapon Arsenal Picker (PUBG Loadout) -->
+          <div class="gl-weapon-picker" role="radiogroup" aria-label="Select Weapon">
+            <button class="weap-chip active" data-weapon="rifle" type="button">
+              <strong>M4</strong><span>24 • AUTO</span>
+            </button>
+            <button class="weap-chip" data-weapon="sniper" type="button">
+              <strong>AWM</strong><span>5 • 3X</span>
+            </button>
+            <button class="weap-chip" data-weapon="shotgun" type="button">
+              <strong>S12</strong><span>6 • WIDE</span>
+            </button>
           </div>
 
           <div class="gl-join-card">

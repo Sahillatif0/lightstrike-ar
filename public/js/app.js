@@ -7,6 +7,7 @@ import { rankPlayers } from '/shared/leaderboard.js';
 import { validateScanCandidate } from '/shared/scan-validator.js';
 import { buildRoomInviteUrl, parseRoomCodeFromUrl, normalizeRoomCode } from '/shared/invite-link.js';
 import { ControlsEditor } from './controls-editor.js';
+import { WEAPON_IDS, getWeapon, getKillStreakBanner } from '/shared/weapons.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -71,7 +72,14 @@ const scorePill = document.getElementById('scorePill');
 const compassPill = document.getElementById('compassPill');
 const perfPill = document.getElementById('perfPill');
 const ammoNum = document.getElementById('ammoNum');
+const ammoMaxSlash = document.getElementById('ammoMaxSlash');
+const weaponCycleBtn = document.getElementById('weaponCycleBtn');
 const ammoPipsEl = document.getElementById('ammoPips');
+const hitDirArc = document.getElementById('hitDirArc');
+const reloadRing = document.getElementById('reloadRing');
+const reloadRingProg = document.getElementById('reloadRingProg');
+const streakBanner = document.getElementById('streakBanner');
+const weaponChips = Array.from(document.querySelectorAll('.weap-chip'));
 
 const fireBtn = document.getElementById('fireBtn');
 const fireLeftBtn = document.getElementById('fireLeftBtn');
@@ -270,6 +278,7 @@ const state = {
   // Player
   playerId: null,
   playerName: 'Striker',
+  weaponId: 'rifle',
   hp: 100,
   maxHp: 100,
   medkits: 1,
@@ -277,11 +286,14 @@ const state = {
   healStartMs: 0,
   alive: true,
   kills: 0,
+  streak: 0,
   wave: 1,
   waveKills: 0,
-  ammo: 12,
-  maxAmmo: 12,
+  ammo: 24,
+  maxAmmo: 24,
   reloading: false,
+  reloadStartMs: 0,
+  reloadDurationMs: 900,
   fireMode: 'AUTO', // 'AUTO' | 'BURST' | 'SINGLE'
   scoped: false,
 
@@ -292,6 +304,7 @@ const state = {
   matchMode: 'ffa',
   winKills: 10,
   remainingSec: 180,
+  roomStarted: false,
   teamScores: null,
   myTeam: null,
   matchEnded: false,
@@ -393,9 +406,14 @@ function updateHud() {
   }
 
   ammoNum.textContent = state.reloading ? '--' : String(state.ammo).padStart(2, '0');
+  if (ammoMaxSlash) ammoMaxSlash.textContent = `/ ${state.maxAmmo}`;
+  const weap = getWeapon(state.weaponId);
+  if (weaponCycleBtn) weaponCycleBtn.textContent = weap.id === 'rifle' ? 'M4' : weap.id === 'sniper' ? 'AWM' : 'S12';
+  const filledPips = Math.ceil((state.ammo / Math.max(1, state.maxAmmo)) * 12);
   for (let i = 0; i < 12; i++) {
-    ammoPipNodes[i].classList.toggle('on', !state.reloading && i < state.ammo);
+    ammoPipNodes[i].classList.toggle('on', !state.reloading && i < filledPips);
   }
+  damageFlash.classList.toggle('low-hp', state.inGame && state.alive && state.hp > 0 && state.hp <= 30);
   if (medkitCount) medkitCount.textContent = String(state.medkits);
   medkitBtn?.classList.toggle('empty', state.medkits <= 0);
   if (fireModeText) fireModeText.textContent = state.fireMode;
@@ -433,6 +451,11 @@ function updateTimerDisplay() {
     return;
   }
   timerPill.classList.remove('hidden');
+  if (!state.roomStarted) {
+    timerPill.textContent = 'WAITING FOR PLAYERS • SHARE LINK';
+    timerPill.classList.remove('urgent');
+    return;
+  }
   const clock = formatClock(state.remainingSec);
   if (state.matchMode === 'teams' && state.teamScores) {
     timerPill.textContent = `RED ${state.teamScores.red} • ${clock} • ${state.teamScores.blue} BLUE`;
@@ -442,9 +465,9 @@ function updateTimerDisplay() {
   timerPill.classList.toggle('urgent', state.remainingSec <= 20);
 }
 
-// Local 1-second timer tick between server syncs
+// Local 1-second timer tick between server syncs (paused during pre-match staging)
 setInterval(() => {
-  if (state.inGame && state.mode === 'pvp' && !state.matchEnded && state.remainingSec > 0) {
+  if (state.inGame && state.mode === 'pvp' && state.roomStarted && !state.matchEnded && state.remainingSec > 0) {
     state.remainingSec -= 1;
     updateTimerDisplay();
   }
@@ -819,6 +842,7 @@ function syncRoomState(room) {
   state.roomCode = room.code;
   state.matchMode = room.matchMode || 'ffa';
   state.winKills = room.winKills || 10;
+  state.roomStarted = Boolean(room.started);
   if (typeof room.remainingSec === 'number') state.remainingSec = room.remainingSec;
   state.teamScores = room.teamScores || null;
   state.matchEnded = Boolean(room.ended);
@@ -852,6 +876,51 @@ function applyPlayerDamage(amount, sourceLabel) {
     respawnMsg.textContent = `Reached Wave ${state.wave} • ${state.kills} Drones Destroyed`;
     respawnActionBtn.classList.remove('hidden');
     respawnOverlay.classList.remove('hidden');
+  }
+}
+
+let hitDirTimer = 0;
+function showHitDirectionArc(deg) {
+  if (!hitDirArc) return;
+  hitDirArc.style.transform = `rotate(${Math.round(deg || 180)}deg)`;
+  hitDirArc.classList.add('show');
+  clearTimeout(hitDirTimer);
+  hitDirTimer = setTimeout(() => hitDirArc.classList.remove('show'), 650);
+}
+
+let streakTimer = 0;
+function showStreakBanner(streakCount) {
+  const info = getKillStreakBanner(streakCount);
+  if (!info || !streakBanner) return;
+  streakBanner.textContent = info.title;
+  streakBanner.style.color = info.color;
+  streakBanner.style.borderColor = info.color;
+  streakBanner.classList.remove('hidden');
+  sound.playStreak();
+  clearTimeout(streakTimer);
+  streakTimer = setTimeout(() => streakBanner.classList.add('hidden'), 1900);
+}
+
+function selectWeapon(id, syncServer = true) {
+  const w = getWeapon(id);
+  state.weaponId = w.id;
+  state.maxAmmo = w.maxAmmo;
+  state.ammo = w.maxAmmo;
+  state.reloadDurationMs = w.reloadMs;
+  state.reloading = false;
+  reloadRing?.classList.add('hidden');
+  if (!w.allowedModes.includes(state.fireMode)) {
+    state.fireMode = w.defaultFireMode;
+  }
+  if (state.scoped) setScoped(true);
+  else if (scopeBtnLabel) scopeBtnLabel.textContent = w.scopeLabel;
+
+  for (const chip of weaponChips) {
+    chip.classList.toggle('active', chip.dataset.weapon === w.id);
+  }
+  updateHud();
+  if (syncServer && state.ws && state.ws.readyState === 1) {
+    state.ws.send(JSON.stringify({ type: 'set_weapon', weaponId: w.id }));
   }
 }
 
@@ -903,6 +972,7 @@ function handleServerMessage(msg) {
     if (msg.targetId === state.playerId) {
       sound.playDamage();
       damageFlash.classList.add('active');
+      showHitDirectionArc(msg.hitDirectionDeg);
       setTimeout(() => damageFlash.classList.remove('active'), 160);
       pushFeed(`${msg.shooterName.toUpperCase()} HIT YOU (-${msg.damage})`, 'danger');
       if (msg.eliminated) {
@@ -923,6 +993,7 @@ function handleServerMessage(msg) {
       );
       const methodLabel = formatMatchReason(msg.matchReason);
       if (msg.eliminated) {
+        showStreakBanner(msg.shooterStreak || 0);
         pushFeed(
           `${msg.shooterName.toUpperCase()} → ${msg.targetName.toUpperCase()}${msg.isHeadshot ? ' (HEADSHOT)' : ''}`,
           msg.isHeadshot ? 'headshot' : '',
@@ -972,23 +1043,31 @@ function spawnExplosion(x, y, color, count = 14) {
 
 function reloadAmmo() {
   if (state.reloading || state.ammo === state.maxAmmo) return;
+  const w = getWeapon(state.weaponId);
   state.reloading = true;
+  state.reloadStartMs = performance.now();
+  state.reloadDurationMs = w.reloadMs;
+  reloadRing?.classList.remove('hidden');
   sound.playReload();
   updateHud();
-  setTimeout(() => {
-    state.ammo = state.maxAmmo;
-    state.reloading = false;
-    updateHud();
-  }, 750);
 }
 
 // ---------- Snappy Zero-Lag Firing ----------
 function setScoped(on) {
+  const w = getWeapon(state.weaponId);
   state.scoped = Boolean(on);
   videoEl.classList.toggle('scoped', state.scoped);
+  if (state.scoped) {
+    const mirror = state.facingMode === 'user' ? 'scaleX(-1) ' : '';
+    videoEl.style.transform = `${mirror}scale(${w.scopeZoom})`;
+  } else {
+    videoEl.style.transform = '';
+  }
   scopeVignette?.classList.toggle('hidden', !state.scoped);
+  const tagEl = scopeVignette?.querySelector('.scope-tag');
+  if (tagEl) tagEl.textContent = `${w.scopeLabel} ${w.name}`;
   scopeBtn?.classList.toggle('active', state.scoped);
-  if (scopeBtnLabel) scopeBtnLabel.textContent = state.scoped ? '1X' : '2X';
+  if (scopeBtnLabel) scopeBtnLabel.textContent = state.scoped ? '1X' : w.scopeLabel;
   if (state.inGame) {
     blasterRig.classList.toggle('hidden', state.scoped);
   }
@@ -1020,19 +1099,21 @@ function startMedkitHeal() {
 
 function cycleFireMode() {
   if (controlsEditor.isEditing()) return;
-  const order = ['AUTO', 'BURST', 'SINGLE'];
+  const w = getWeapon(state.weaponId);
+  const order = w.allowedModes;
   const idx = (order.indexOf(state.fireMode) + 1) % order.length;
   state.fireMode = order[idx];
   sound.playReload();
   updateHud();
-  pushFeed(`FIRE MODE: ${state.fireMode}`);
+  pushFeed(`${w.shortName}: ${state.fireMode}`);
 }
 
 async function handleFire() {
   if (!state.inGame || !state.alive || state.reloading || state.matchEnded || controlsEditor.isEditing()) return;
   if (state.healing) cancelHeal();
+  const w = getWeapon(state.weaponId);
   const now = performance.now();
-  const minCooldown = state.mode === 'pvp' ? 280 : 145; // Tactical PvP cadence vs snappy Solo Drones
+  const minCooldown = state.mode === 'pvp' ? w.pvpCooldownMs : w.soloCooldownMs;
   if (now - state.lastFireMs < minCooldown) return;
   state.lastFireMs = now;
   sound.unlock();
@@ -1044,26 +1125,34 @@ async function handleFire() {
   }
 
   state.ammo -= 1;
-  state.recoil = 1.0;
-  sound.playLaser();
+  state.recoil = w.id === 'sniper' ? 1.35 : w.id === 'shotgun' ? 1.25 : 1.0;
+  sound.playLaser(w.pitchHz);
   updateHud();
 
   const cx = viewW * 0.5;
   const cy = viewH * 0.5;
   const muzzle = getMuzzleScreenPos();
 
-  // Animated traveling plasma bolt from barrel tip -> reticle
-  const bolt = {
-    x1: muzzle.x,
-    y1: muzzle.y,
-    x2: cx,
-    y2: cy,
-    t: 0,       // 0 -> 1 travel progress
-    alpha: 1,
-    hit: false,
-    color: '#22d3ee',
-  };
-  state.bolts.push(bolt);
+  // Animated traveling plasma bolt(s) — shotgun fires a crisp 3-bolt spread!
+  const pellets = w.pellets || 1;
+  let primaryBolt = null;
+  for (let p = 0; p < pellets; p++) {
+    const spreadX = pellets > 1 ? (p - 1) * 26 + (Math.random() - 0.5) * 10 : 0;
+    const spreadY = pellets > 1 ? (Math.random() - 0.5) * 22 : 0;
+    const b = {
+      x1: muzzle.x,
+      y1: muzzle.y,
+      x2: cx + spreadX,
+      y2: cy + spreadY,
+      t: 0,
+      alpha: 1,
+      hit: false,
+      color: w.boltColor,
+    };
+    state.bolts.push(b);
+    if (p === 0) primaryBolt = b;
+  }
+  const bolt = primaryBolt;
 
   // Mode 1: Solo 360° AR Drone Invasion (Zero AI overhead)
   if (state.mode === 'drones') {
@@ -1120,15 +1209,16 @@ async function handleFire() {
     }
   }
 
-  const zoom = state.scoped ? 1.75 : 1;
-  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user', zoom);
+  const zoom = state.scoped ? w.scopeZoom : 1;
+  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, w.aimRadius, state.facingMode === 'user', zoom);
   if (hitPerson) {
     bolt.hit = true;
-    bolt.color = hitPerson.isHeadshot ? '#ffb020' : '#22d3ee';
+    bolt.color = hitPerson.isHeadshot ? '#ffb020' : w.boltColor;
     spawnExplosion(cx, cy, bolt.color, 10);
     if (state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({
         type: 'shoot_hit',
+        weaponId: w.id,
         isHeadshot: hitPerson.isHeadshot,
         confidence: hitPerson.score,
         targetRgb: hitPerson.torsoRgb,
@@ -1136,10 +1226,12 @@ async function handleFire() {
         shooterHeading: compass.headingDeg,
       }));
     } else {
-      const dmg = hitPerson.isHeadshot ? 20 : 10;
+      const dmg = hitPerson.isHeadshot ? w.headDamage : w.bodyDamage;
       state.kills += 1;
+      state.streak += 1;
       sound.playHit(hitPerson.isHeadshot);
       flashHitMarker(hitPerson.isHeadshot);
+      showStreakBanner(state.streak);
       spawnPopup(cx + 34, cy - 34, `+${dmg}`, hitPerson.isHeadshot ? 'HEADSHOT' : 'HIT', bolt.color);
       pushFeed(
         `${state.playerName.toUpperCase()} → TARGET${hitPerson.isHeadshot ? ' (HEADSHOT)' : ''}`,
@@ -1217,6 +1309,22 @@ function renderLoop(now) {
   ctx.clearRect(0, 0, viewW, viewH);
 
   if (state.inGame) {
+    // 00. Circular Reload Ring Progress around Crosshair (PUBG style)
+    if (state.reloading) {
+      const relElapsed = now - state.reloadStartMs;
+      const frac = Math.min(1, relElapsed / Math.max(1, state.reloadDurationMs));
+      if (reloadRingProg) {
+        reloadRingProg.style.strokeDashoffset = String((220 * (1 - frac)).toFixed(1));
+      }
+      if (frac >= 1) {
+        state.ammo = state.maxAmmo;
+        state.reloading = false;
+        reloadRing?.classList.add('hidden');
+        sound.vibrate(25);
+        updateHud();
+      }
+    }
+
     // 0A. PUBG First-Aid Medkit 3-Second Channel Progress
     if (state.healing) {
       const elapsed = now - state.healStartMs;
@@ -1256,7 +1364,8 @@ function renderLoop(now) {
 
     // 1. Tactical YOLO11n Person Brackets (PvP & AI Target Lab)
     if (state.mode !== 'drones' && state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
-      const zoom = state.scoped ? 1.75 : 1;
+      const w = getWeapon(state.weaponId);
+      const zoom = state.scoped ? w.scopeZoom : 1;
       for (const b of state.lastBoxes) {
         const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH, state.facingMode === 'user', zoom);
         const w = sb.sx2 - sb.sx1;
@@ -1332,7 +1441,8 @@ function renderLoop(now) {
         }
       }
 
-      const hFov = state.scoped ? 34 : 58;
+      const w = getWeapon(state.weaponId);
+      const hFov = state.scoped ? Math.round(58 / w.scopeZoom) : 58;
       const vFov = hFov * (viewH / Math.max(1, viewW));
       const cx = viewW * 0.5;
       const cy = viewH * 0.5;
@@ -1838,6 +1948,7 @@ async function launchCreateRoom() {
     ws.send(JSON.stringify({
       type: 'create_room',
       name: state.playerName,
+      weaponId: state.weaponId,
       signature: state.mySignature,
       matchMode: pvpMatchModeSelect?.value || 'ffa',
       winKills: Number(pvpWinKillsSelect?.value || 10),
@@ -1879,6 +1990,7 @@ async function joinRoomByCode(rawCode) {
       type: 'join_room',
       code,
       name: state.playerName,
+      weaponId: state.weaponId,
       signature: state.mySignature,
     }));
   } catch (err) {
@@ -2246,6 +2358,17 @@ for (const trigger of [fireBtn, fireLeftBtn]) {
 
 reloadBtn.addEventListener('click', () => {
   if (!controlsEditor.isEditing()) reloadAmmo();
+});
+
+for (const chip of weaponChips) {
+  chip.addEventListener('click', () => selectWeapon(chip.dataset.weapon, false));
+}
+
+weaponCycleBtn?.addEventListener('click', () => {
+  if (controlsEditor.isEditing()) return;
+  const idx = (WEAPON_IDS.indexOf(state.weaponId) + 1) % WEAPON_IDS.length;
+  selectWeapon(WEAPON_IDS[idx], true);
+  pushFeed(`EQUIPPED ${getWeapon(state.weaponId).name}`, 'headshot');
 });
 
 scopeBtn?.addEventListener('click', () => {
