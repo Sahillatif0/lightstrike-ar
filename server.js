@@ -429,10 +429,23 @@ function attachWebSocket(server) {
         return;
       }
 
+      if (msg.type === 'set_team' && (msg.team === 'red' || msg.team === 'blue') && currentRoom.matchMode === 'teams') {
+        shooter.team = msg.team;
+        broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
+        return;
+      }
+
       if (msg.type === 'shoot_hit') {
-        if (!shooter.alive) return;
+        if (!shooter.alive || currentRoom.ended) return;
+
+        // Server-side fire-rate anti-spam (prevents rapid hold/spam melting players)
+        const nowMs = Date.now();
+        if (nowMs - (shooter.lastShotMs || 0) < 260) return;
+        shooter.lastShotMs = nowMs;
+
         const enemies = Array.from(currentRoom.players.values()).filter(
-          (p) => p.id !== shooter.id && p.alive
+          (p) => p.id !== shooter.id && p.alive && p.connected !== false &&
+            (currentRoom.matchMode !== 'teams' || p.team !== shooter.team)
         );
         if (enemies.length === 0) return;
 
@@ -441,8 +454,16 @@ function attachWebSocket(server) {
         const shooterHeading = typeof msg.shooterHeading === 'number' && Number.isFinite(msg.shooterHeading)
           ? ((msg.shooterHeading % 360) + 360) % 360
           : shooter.headingDeg;
-        const match = matchTargetPlayer(shotSig, shooterHeading, enemies);
-        const target = match.target || enemies[0];
+        const match = matchTargetPlayer(shotSig, shooterHeading, enemies, {
+          shooterTeam: currentRoom.matchMode === 'teams' ? shooter.team : null,
+          maxVisualDistance: 0.44,
+        });
+
+        if (match.rejected || !match.target) {
+          sendJson(ws, { type: 'shot_rejected', reason: match.reason || 'bystander-rejected' });
+          return;
+        }
+        const target = match.target;
 
         const isHeadshot = Boolean(msg.isHeadshot);
         const damage = isHeadshot ? 20 : 10;
