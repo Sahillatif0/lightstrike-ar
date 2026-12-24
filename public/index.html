@@ -381,186 +381,217 @@
     </div>
   </div>
 
-  <!-- Flagship Mobile Game Lobby / First Interface -->
-  <div id="lobbyOverlay" class="overlay lobby-bg">
-    <div class="lobby-grid" aria-hidden="true"></div>
-    <div class="lobby-shell">
-      <!-- Top Hero Header -->
-      <header class="lobby-hero">
-        <div class="hero-emblem">
-          <svg viewBox="0 0 40 40" fill="none">
-            <polygon points="20,2 37,11 37,29 20,38 3,29 3,11" stroke="#22d3ee" stroke-width="2" fill="rgba(34,211,238,0.1)"/>
-            <circle cx="20" cy="20" r="7" stroke="#22d3ee" stroke-width="2"/>
-            <circle cx="20" cy="20" r="2.5" fill="#ffb020"/>
-            <line x1="20" y1="6" x2="20" y2="12" stroke="#22d3ee" stroke-width="2"/>
-            <line x1="20" y1="28" x2="20" y2="34" stroke="#22d3ee" stroke-width="2"/>
-            <line x1="6" y1="20" x2="12" y2="20" stroke="#22d3ee" stroke-width="2"/>
-            <line x1="28" y1="20" x2="34" y2="20" stroke="#22d3ee" stroke-width="2"/>
-          </svg>
+  <!-- Real Game Home Screen (PUBG Mobile / Deadshot.io Style Fullscreen Lobby) -->
+  <div id="lobbyOverlay" class="overlay game-lobby">
+    <!-- Atmospheric Tactical Arena Backdrop + Centerpiece Blaster Showcase -->
+    <div class="lobby-backdrop" aria-hidden="true">
+      <div class="lobby-grid"></div>
+      <div class="lobby-vignette"></div>
+      <div class="lobby-radar-ring"></div>
+      <div class="lobby-weapon-showcase">
+        <svg viewBox="0 0 360 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="lwBody" x1="20" y1="20" x2="320" y2="150" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#334155"/>
+              <stop offset="50%" stop-color="#172033"/>
+              <stop offset="100%" stop-color="#090e18"/>
+            </linearGradient>
+            <linearGradient id="lwSlide" x1="30" y1="20" x2="290" y2="90" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#64748b"/>
+              <stop offset="60%" stop-color="#26354d"/>
+              <stop offset="100%" stop-color="#0f172a"/>
+            </linearGradient>
+            <linearGradient id="lwGlow" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#a5f3fc"/>
+              <stop offset="55%" stop-color="#22d3ee"/>
+              <stop offset="100%" stop-color="#0284c7"/>
+            </linearGradient>
+          </defs>
+          <!-- Subtle platform glow -->
+          <ellipse cx="180" cy="154" rx="135" ry="10" fill="rgba(34,211,238,0.14)"/>
+          <!-- Stock & Grip -->
+          <path d="M52 72 L120 72 L106 138 L70 138 L82 96 L44 96 Z" fill="#0d1526" stroke="#334155" stroke-width="2"/>
+          <path d="M168 88 L206 88 L216 146 L176 146 Z" fill="#0b1120" stroke="#334155" stroke-width="2"/>
+          <!-- Main Receiver -->
+          <path d="M68 48 L292 48 L314 66 L296 92 L78 92 L58 72 Z" fill="url(#lwBody)" stroke="#475569" stroke-width="2"/>
+          <!-- Upper Rail & Optics -->
+          <path d="M88 34 L268 34 L286 48 L78 48 Z" fill="url(#lwSlide)" stroke="#64748b" stroke-width="1.8"/>
+          <rect x="132" y="18" width="66" height="16" rx="4" fill="#0f172a" stroke="#22d3ee" stroke-width="1.8"/>
+          <rect x="144" y="23" width="42" height="6" rx="2" fill="rgba(255,176,32,0.85)"/>
+          <!-- Plasma Barrel & Muzzle -->
+          <rect x="296" y="56" width="44" height="14" rx="3" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+          <ellipse cx="342" cy="63" rx="9" ry="7" fill="rgba(34,211,238,0.35)"/>
+          <ellipse cx="342" cy="63" rx="4" ry="4" fill="#e0f2fe"/>
+          <!-- Glowing Cyan Energy Core Strip -->
+          <rect x="112" y="61" width="156" height="9" rx="4" fill="rgba(34,211,238,0.2)"/>
+          <rect x="116" y="63" width="148" height="5" rx="2.5" fill="url(#lwGlow)"/>
+          <!-- Side Cooling Slits -->
+          <rect x="220" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
+          <rect x="240" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
+          <rect x="260" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
+        </svg>
+        <div class="showcase-caption">PULSE-X11 • YOLO11n AR ENGINE</div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Game Lobby Chrome -->
+    <div class="game-lobby-ui">
+      <!-- TOP BAR: Profile/Name (Left) + Game Brand (Center) + Utility Buttons (Right) -->
+      <header class="gl-topbar">
+        <div class="gl-profile name-input-wrap">
+          <div class="gl-avatar" aria-hidden="true">
+            <span id="avatarTop"></span>
+            <span id="avatarMid"></span>
+            <span id="avatarBot"></span>
+          </div>
+          <div class="gl-profile-meta">
+            <label for="playerName" class="gl-rank">PLAYER NAME ✎</label>
+            <input id="playerName" type="text" maxlength="14" placeholder="Enter Name..." autocomplete="off" />
+          </div>
         </div>
-        <div class="hero-title-wrap">
-          <div class="hero-kicker">AR CAMERA LASER TAG • ZERO ARKIT</div>
-          <h1>LIGHTSTRIKE <span>LITE</span></h1>
+
+        <div class="gl-top-actions">
+          <button id="openControlsBtn" class="gl-util-btn" type="button" title="Customize PUBG Controls">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+            <span>HUD</span>
+          </button>
+          <button id="lobbySettingsBtn" class="gl-util-btn" type="button" title="AI & Performance Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            <span class="summary-val">256p</span>
+          </button>
         </div>
       </header>
+
+      <!-- Game Title Banner -->
+      <div class="gl-brand-row">
+        <h1>LIGHTSTRIKE <span>AR</span></h1>
+        <span class="gl-season-tag">NO ARKIT • LOW RAM</span>
+      </div>
 
       <!-- Direct Room Invite Banner (shown automatically on ?room=CODE links) -->
       <div id="inviteBanner" class="invite-banner hidden">
         <div class="invite-info">
-          <div class="invite-kicker">ROOM INVITE LINK</div>
+          <div class="invite-kicker">SQUAD INVITE RECEIVED</div>
           <strong id="inviteTitle">JOIN ROOM ----</strong>
           <span id="inviteMeta">Checking live room status...</span>
         </div>
         <div class="invite-actions">
-          <button id="inviteJoinBtn" class="btn-hero" type="button">JOIN NOW</button>
+          <button id="inviteJoinBtn" class="btn-pubg-start btn-sm" type="button">JOIN NOW</button>
           <button id="inviteDismissBtn" class="btn-join" type="button" title="Dismiss">✕</button>
         </div>
       </div>
 
-      <!-- Step 1: Clearly Visible Editable Player Name -->
-      <div class="setup-card">
-        <div class="step-label">
-          <span class="step-num">1</span>
-          <span>ENTER YOUR NAME</span>
+      <!-- Floating AI / Performance Popover -->
+      <div id="lobbySettingsPanel" class="gl-settings-pop hidden">
+        <div class="gl-pop-head">
+          <span>ENGINE &amp; AI SETTINGS</span>
+          <button id="lobbySettingsClose" type="button">✕</button>
         </div>
-        <div class="name-input-wrap">
-          <svg class="name-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9"/>
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-          </svg>
-          <input id="playerName" type="text" maxlength="14" placeholder="Type your name here..." autocomplete="off" />
-        </div>
-      </div>
-
-      <!-- Step 2: Mandatory Outfit Scan for PvP -->
-      <div id="outfitStepCard" class="setup-card outfit-step">
-        <div class="step-head-row">
-          <div class="step-label">
-            <span class="step-num">2</span>
-            <span>SCAN YOUR OUTFIT</span>
-          </div>
-          <span id="outfitReqBadge" class="req-badge">REQUIRED FOR PVP</span>
-        </div>
-        <div class="outfit-strip">
-          <button id="scanOutfitBtn" class="btn-scan" type="button">
-            <span id="scanBtnLabel">TAP TO SCAN OUTFIT</span>
-            <small id="scanStatusHint">Verifies your Head, Shirt &amp; Pants with YOLO11n</small>
-          </button>
-          <div class="swatch-trio" aria-label="Calibrated Outfit Swatches">
-            <span class="swatch-chip" title="Head/Hair"><i id="swatchHead"></i>H</span>
-            <span class="swatch-chip" title="Shirt"><i id="swatchShirt"></i>S</span>
-            <span class="swatch-chip" title="Pants"><i id="swatchPants"></i>P</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 3: Pick How to Play -->
-      <section class="mode-stack">
-        <!-- PvP Friends Card -->
-        <div class="mode-card pvp-panel">
-          <div class="pvp-head">
-            <div class="mode-icon amber">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                <circle cx="9" cy="7" r="4"/>
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-            </div>
-            <div class="mode-info">
-              <div class="mode-title-row">
-                <strong>PLAY WITH FRIENDS (PVP)</strong>
-                <span class="tag-pill amber">YOLO11n AI</span>
-              </div>
-              <span>Create a room, share link, and tag real friends</span>
-            </div>
-          </div>
-
-          <div class="pvp-mode-row">
-            <select id="pvpMatchMode" aria-label="Match Mode">
-              <option value="ffa" selected>Free-For-All</option>
-              <option value="teams">Teams (Red vs Blue)</option>
-            </select>
-            <select id="pvpWinKills" aria-label="Win Target">
-              <option value="5">First to 5 Kills</option>
-              <option value="10" selected>First to 10 Kills</option>
-              <option value="20">First to 20 Kills</option>
-            </select>
-          </div>
-
-          <button id="createRoomBtn" class="btn-hero btn-full" type="button">CREATE NEW ROOM</button>
-
-          <div class="join-row">
-            <input id="roomCodeInput" type="text" maxlength="4" placeholder="ENTER 4-LETTER CODE" autocomplete="off" />
-            <button id="joinRoomBtn" class="btn-join" type="button">JOIN ROOM</button>
-          </div>
-        </div>
-
-        <!-- Solo Modes Row -->
-        <div class="solo-grid">
-          <button id="droneModeBtn" class="mode-card featured solo-tile" type="button">
-            <div class="mode-icon cyan">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
-              </svg>
-            </div>
-            <div class="mode-info">
-              <strong>DRONE INVASION</strong>
-              <span>Solo 60 FPS AR waves</span>
-            </div>
-          </button>
-
-          <button id="soloAiBtn" class="mode-card compact solo-tile" type="button">
-            <div class="mode-icon red">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9"/>
-                <circle cx="12" cy="12" r="4"/>
-              </svg>
-            </div>
-            <div class="mode-info">
-              <strong>AI TARGET LAB</strong>
-              <span>Test person lock solo</span>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      <!-- Customize Controls Shortcut Button (PUBG Style) -->
-      <button id="openControlsBtn" class="controls-entry-btn" type="button">
-        <span>⚙ CUSTOMIZE CONTROLS &amp; BUTTON SIZES</span>
-        <small>Drag, Resize, 3-Finger Claw, 2x Scope</small>
-      </button>
-
-      <!-- Collapsible Lite Settings -->
-      <details class="settings-drawer">
-        <summary>
-          <span>PERFORMANCE &amp; AI SETTINGS</span>
-          <span class="summary-val">256px Ultra-Lite</span>
-        </summary>
         <div class="settings-body">
           <div class="field">
             <label for="inputSizeSelect">YOLO11n Resolution</label>
             <select id="inputSizeSelect">
-              <option value="256" selected>256px (Ultra-Lite • Best for 2-3GB)</option>
+              <option value="256" selected>256px (Ultra-Lite • 2-3GB)</option>
               <option value="320">320px (Balanced)</option>
-              <option value="416">416px (Sharp • Higher CPU)</option>
+              <option value="416">416px (Sharp)</option>
             </select>
           </div>
           <div class="field">
             <label for="detectModeSelect">AI Scan Strategy</label>
             <select id="detectModeSelect">
-              <option value="live" selected>Live Target Lock (3 FPS)</option>
-              <option value="trigger">On-Fire Only (Lowest RAM)</option>
+              <option value="live" selected>Live Lock (3 FPS)</option>
+              <option value="trigger">On-Fire Only (Min RAM)</option>
             </select>
           </div>
         </div>
-      </details>
+      </div>
 
-      <!-- Status Bar -->
-      <div id="statusBox" class="status-bar">
-        <span class="status-dot"></span>
-        <span id="statusText">Select a mission to deploy camera.</span>
+      <!-- Spacer lets the floating weapon centerpiece breathe -->
+      <div class="gl-stage-spacer"></div>
+
+      <!-- BOTTOM GAME DOCK: Loadout/Outfit + Join Code + Mode Selector + Giant PUBG START -->
+      <div class="gl-bottom-dock">
+        <!-- Mandatory Outfit Loadout Strip + Join Code -->
+        <div class="gl-dock-row">
+          <div id="outfitStepCard" class="gl-loadout-card outfit-step">
+            <div class="gl-loadout-top">
+              <span class="gl-mini-kicker">OUTFIT ID</span>
+              <span id="outfitReqBadge" class="req-badge">REQUIRED</span>
+            </div>
+            <button id="scanOutfitBtn" class="gl-scan-trigger" type="button">
+              <div class="swatch-trio" aria-label="Outfit Swatches">
+                <span class="swatch-chip"><i id="swatchHead"></i>H</span>
+                <span class="swatch-chip"><i id="swatchShirt"></i>S</span>
+                <span class="swatch-chip"><i id="swatchPants"></i>P</span>
+              </div>
+              <span id="scanBtnLabel" class="gl-scan-cta">SCAN ▸</span>
+            </button>
+            <small id="scanStatusHint" class="gl-scan-sub">Scan before PvP</small>
+          </div>
+
+          <div class="gl-join-card">
+            <div class="gl-loadout-top">
+              <span class="gl-mini-kicker">JOIN SQUAD</span>
+              <span class="gl-code-hint">4-CHAR</span>
+            </div>
+            <div class="gl-join-controls">
+              <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
+              <button id="joinRoomBtn" class="gl-join-go" type="button">JOIN</button>
+            </div>
+            <small class="gl-scan-sub">Or open friend's link</small>
+          </div>
+        </div>
+
+        <!-- PUBG-Style Mode Tabs (Select Mode -> Hit Giant PLAY!) -->
+        <div class="gl-mode-tabs" role="tablist" aria-label="Game Mode">
+          <button class="gl-mode-tab active" data-lobby-mode="pvp" type="button">
+            <strong>PVP ARENA</strong>
+            <span>Friends • AI</span>
+          </button>
+          <button class="gl-mode-tab" data-lobby-mode="drones" type="button">
+            <strong>DRONES</strong>
+            <span>Solo 60 FPS</span>
+          </button>
+          <button class="gl-mode-tab" data-lobby-mode="ai_lab" type="button">
+            <strong>TARGET LAB</strong>
+            <span>AI Test</span>
+          </button>
+        </div>
+
+        <!-- PvP Rules Strip (shown when PVP ARENA tab is active) -->
+        <div id="pvpRulesRow" class="pvp-mode-row">
+          <select id="pvpMatchMode" aria-label="Match Mode">
+            <option value="ffa" selected>FREE-FOR-ALL</option>
+            <option value="teams">RED vs BLUE</option>
+          </select>
+          <select id="pvpWinKills" aria-label="Win Target">
+            <option value="5">FIRST TO 5 KILLS</option>
+            <option value="10" selected>FIRST TO 10 KILLS</option>
+            <option value="20">FIRST TO 20 KILLS</option>
+          </select>
+        </div>
+
+        <!-- Giant Iconic PUBG / Deadshot Slanted START Button -->
+        <button id="mainStartBtn" class="btn-pubg-start" type="button">
+          <span id="mainStartLabel">START PVP ROOM</span>
+          <small id="mainStartSub">CREATE ROOM &amp; INVITE FRIENDS</small>
+        </button>
+
+        <!-- Hidden legacy hook buttons kept for zero-regression wiring -->
+        <button id="createRoomBtn" class="hidden" type="button"></button>
+        <button id="droneModeBtn" class="hidden" type="button"></button>
+        <button id="soloAiBtn" class="hidden" type="button"></button>
+
+        <!-- Compact Live Telemetry Status Line -->
+        <div id="statusBox" class="gl-status">
+          <span class="status-dot"></span>
+          <span id="statusText">Ready to deploy. Tap START to play!</span>
+        </div>
       </div>
     </div>
   </div>

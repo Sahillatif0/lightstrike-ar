@@ -115,6 +115,17 @@ const victoryRematchBtn = document.getElementById('victoryRematchBtn');
 const victoryLobbyBtn = document.getElementById('victoryLobbyBtn');
 const pvpMatchModeSelect = document.getElementById('pvpMatchMode');
 const pvpWinKillsSelect = document.getElementById('pvpWinKills');
+const mainStartBtn = document.getElementById('mainStartBtn');
+const mainStartLabel = document.getElementById('mainStartLabel');
+const mainStartSub = document.getElementById('mainStartSub');
+const pvpRulesRow = document.getElementById('pvpRulesRow');
+const lobbyModeTabs = Array.from(document.querySelectorAll('.gl-mode-tab'));
+const lobbySettingsBtn = document.getElementById('lobbySettingsBtn');
+const lobbySettingsPanel = document.getElementById('lobbySettingsPanel');
+const lobbySettingsClose = document.getElementById('lobbySettingsClose');
+const avatarTop = document.getElementById('avatarTop');
+const avatarMid = document.getElementById('avatarMid');
+const avatarBot = document.getElementById('avatarBot');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
 const soundOnIcon = document.getElementById('soundOnIcon');
@@ -1594,6 +1605,7 @@ function setLobbyBusy(busy) {
   createRoomBtn.disabled = busy;
   joinRoomBtn.disabled = busy;
   soloAiBtn.disabled = busy;
+  if (mainStartBtn) mainStartBtn.disabled = busy;
 }
 
 async function prepareEngine({ needAi }) {
@@ -1695,8 +1707,52 @@ function exitToLobby() {
 inputSizeSelect.addEventListener('change', () => {
   if (summaryVal) {
     const sz = inputSizeSelect.value;
-    summaryVal.textContent = sz === '256' ? '256px Ultra-Lite' : sz === '320' ? '320px Balanced' : '416px Sharp';
+    summaryVal.textContent = `${sz}p`;
   }
+});
+
+// PUBG-Style Lobby Mode Tabs + Giant START Button
+let selectedLobbyMode = 'pvp';
+function selectLobbyMode(mode) {
+  selectedLobbyMode = mode;
+  for (const tab of lobbyModeTabs) {
+    tab.classList.toggle('active', tab.dataset.lobbyMode === mode);
+  }
+  pvpRulesRow?.classList.toggle('hidden', mode !== 'pvp');
+  if (mainStartLabel && mainStartSub) {
+    if (mode === 'pvp') {
+      mainStartLabel.textContent = 'START PVP ROOM';
+      mainStartSub.textContent = state.mySignature ? 'CREATE ROOM & INVITE SQUAD' : 'SCANS OUTFIT → CREATES ROOM';
+    } else if (mode === 'drones') {
+      mainStartLabel.textContent = 'PLAY DRONE INVASION';
+      mainStartSub.textContent = 'SOLO 360° AR WAVES • 60 FPS';
+    } else {
+      mainStartLabel.textContent = 'LAUNCH TARGET LAB';
+      mainStartSub.textContent = 'TEST YOLO11n PERSON LOCK & HEADSHOTS';
+    }
+  }
+}
+
+for (const tab of lobbyModeTabs) {
+  tab.addEventListener('click', () => selectLobbyMode(tab.dataset.lobbyMode));
+}
+
+mainStartBtn?.addEventListener('click', () => {
+  lobbySettingsPanel?.classList.add('hidden');
+  if (selectedLobbyMode === 'pvp') {
+    launchCreateRoom();
+  } else if (selectedLobbyMode === 'drones') {
+    droneModeBtn.click();
+  } else {
+    soloAiBtn.click();
+  }
+});
+
+lobbySettingsBtn?.addEventListener('click', () => {
+  lobbySettingsPanel?.classList.toggle('hidden');
+});
+lobbySettingsClose?.addEventListener('click', () => {
+  lobbySettingsPanel?.classList.add('hidden');
 });
 
 droneModeBtn.addEventListener('click', async () => {
@@ -1897,17 +1953,27 @@ let pendingConfirmSig = null;
 function applyCalibratedSwatches(sig) {
   if (!sig) return;
   state.mySignature = sig;
-  if (sig.head) swatchHead.style.background = rgbToCss(sig.head);
-  if (sig.shirt) swatchShirt.style.background = rgbToCss(sig.shirt);
-  if (sig.pants) swatchPants.style.background = rgbToCss(sig.pants);
+  if (sig.head) {
+    swatchHead.style.background = rgbToCss(sig.head);
+    if (avatarTop) avatarTop.style.background = rgbToCss(sig.head);
+  }
+  if (sig.shirt) {
+    swatchShirt.style.background = rgbToCss(sig.shirt);
+    if (avatarMid) avatarMid.style.background = rgbToCss(sig.shirt);
+  }
+  if (sig.pants) {
+    swatchPants.style.background = rgbToCss(sig.pants);
+    if (avatarBot) avatarBot.style.background = rgbToCss(sig.pants);
+  }
   scanOutfitBtn.classList.add('calibrated');
-  if (scanBtnLabel) scanBtnLabel.textContent = 'RE-SCAN OUTFIT';
-  scanStatusHint.textContent = sig.pants ? 'Head + Shirt + Pants Verified ✓' : 'Head + Shirt Verified ✓';
+  if (scanBtnLabel) scanBtnLabel.textContent = 'RE-SCAN';
+  scanStatusHint.textContent = sig.pants ? '3/3 Zones Verified ✓' : '2/3 Zones Verified ✓';
   outfitStepCard?.classList.add('done');
   if (outfitReqBadge) {
     outfitReqBadge.textContent = 'READY ✓';
     outfitReqBadge.classList.add('ok');
   }
+  selectLobbyMode(selectedLobbyMode);
 }
 
 function stopCalibLoop() {
