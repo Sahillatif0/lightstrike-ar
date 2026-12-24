@@ -118,5 +118,29 @@ export function computeMultiZoneDistance(sigA, sigB, weights = DEFAULT_ZONE_WEIG
   return { score, zones };
 }
 
+/**
+ * Shortest angular difference between two compass bearings in [0..180] degrees.
+ */
+export function angularDiffDeg(a, b) {
+  if (typeof a !== 'number' || typeof b !== 'number' || Number.isNaN(a) || Number.isNaN(b)) {
+    return null;
+  }
+  const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  return diff;
+}
+
+/**
+ * Opposite-facing compass penalty in [0..1]:
+ * When shooter aims North (0 deg) and opponent faces South (180 deg) right at them,
+ * angular diff is ~180 -> penalty = 0 (strong match!).
+ * When opponent faces the same way (0 deg), penalty = 1.
+ */
+export function oppositeHeadingPenalty(shooterYaw, candidateYaw) {
+  const diff = angularDiffDeg(shooterYaw, candidateYaw);
+  if (diff === null) return 0.5; // Neutral if compass unavailable
+  return Math.abs(180 - diff) / 180;
+}
+
+
 
 
