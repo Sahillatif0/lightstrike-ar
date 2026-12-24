@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "test": "node --test tests/*.test.js",
     "test:model": "node scripts/verify-model.js"
   },
   "dependencies": {
