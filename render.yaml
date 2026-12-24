@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: lightstrike-lite
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: DISABLE_LOCAL_HTTPS
+        value: "1"

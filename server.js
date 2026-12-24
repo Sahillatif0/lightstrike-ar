@@ -589,22 +589,31 @@ function attachWebSocket(server) {
 const httpServer = http.createServer(serveStatic);
 attachWebSocket(httpServer);
 
-const certs = getOrCreateCert();
-const httpsServer = https.createServer(certs, serveStatic);
-attachWebSocket(httpsServer);
-
 httpServer.listen(HTTP_PORT, '0.0.0.0', () => {
   console.log(`HTTP  server: http://localhost:${HTTP_PORT}`);
 });
 
-httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
-  console.log(`HTTPS server: https://localhost:${HTTPS_PORT}`);
-  const ips = getLanIps();
-  if (ips.length) {
-    console.log('\nOpen on your phone (same Wi-Fi / hotspot) for camera access:');
-    for (const ip of ips) {
-      console.log(`  -> https://${ip}:${HTTPS_PORT}`);
+const isManagedCloud = Boolean(
+  process.env.DISABLE_LOCAL_HTTPS === '1' ||
+  process.env.RENDER ||
+  process.env.RAILWAY_ENVIRONMENT ||
+  process.env.FLY_APP_NAME
+);
+
+if (!isManagedCloud) {
+  const certs = getOrCreateCert();
+  const httpsServer = https.createServer(certs, serveStatic);
+  attachWebSocket(httpsServer);
+
+  httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+    console.log(`HTTPS server: https://localhost:${HTTPS_PORT}`);
+    const ips = getLanIps();
+    if (ips.length) {
+      console.log('\nOpen on your phone (same Wi-Fi / hotspot) for camera access:');
+      for (const ip of ips) {
+        console.log(`  -> https://${ip}:${HTTPS_PORT}`);
+      }
+      console.log('  (Tap "Advanced" -> "Proceed" once for the local self-signed cert)\n');
     }
-    console.log('  (Tap "Advanced" -> "Proceed" once for the local self-signed cert)\n');
-  }
-});
+  });
+}
