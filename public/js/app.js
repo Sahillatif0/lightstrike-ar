@@ -236,10 +236,16 @@ function wrapDeg180(deg) {
   return ((deg + 180) % 360 + 360) % 360 - 180;
 }
 
-function pushFeed(text, kind = '') {
+function pushFeed(text, kind = '', badgeText = '') {
   const el = document.createElement('div');
   el.className = `feed-item ${kind}`;
   el.textContent = text;
+  if (badgeText) {
+    const tag = document.createElement('span');
+    tag.className = 'feed-method';
+    tag.textContent = badgeText;
+    el.appendChild(tag);
+  }
   killFeed.prepend(el);
   while (killFeed.children.length > 3) {
     killFeed.lastChild.remove();
@@ -574,11 +580,15 @@ function handleServerMessage(msg) {
         msg.isHeadshot ? 'CRIT' : 'HIT',
         msg.isHeadshot ? '#ffb020' : '#22d3ee'
       );
+      const methodLabel = formatMatchReason(msg.matchReason);
       if (msg.eliminated) {
         pushFeed(
           `${msg.shooterName.toUpperCase()} → ${msg.targetName.toUpperCase()}${msg.isHeadshot ? ' (HEADSHOT)' : ''}`,
-          msg.isHeadshot ? 'headshot' : ''
+          msg.isHeadshot ? 'headshot' : '',
+          methodLabel
         );
+      } else if (methodLabel && msg.matchReason !== '1v1') {
+        pushFeed(`HIT ${msg.targetName.toUpperCase()} (-${msg.damage})`, msg.isHeadshot ? 'headshot' : '', methodLabel);
       }
     } else if (msg.eliminated) {
       pushFeed(`${msg.shooterName.toUpperCase()} → ${msg.targetName.toUpperCase()}`);
