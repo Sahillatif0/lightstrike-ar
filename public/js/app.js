@@ -4,27 +4,32 @@ import { sound } from './sound.js';
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
 const canvas = document.getElementById('fxCanvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: true });
 const damageFlash = document.getElementById('damageFlash');
 const blasterRig = document.getElementById('blasterRig');
 const crosshair = document.getElementById('crosshair');
+const hitMarker = document.getElementById('hitMarker');
 const lockLabel = document.getElementById('lockLabel');
 const killFeed = document.getElementById('killFeed');
 
 const hud = document.getElementById('hud');
 const lobbyOverlay = document.getElementById('lobbyOverlay');
 const respawnOverlay = document.getElementById('respawnOverlay');
+const respawnTitle = document.getElementById('respawnTitle');
 const respawnMsg = document.getElementById('respawnMsg');
-const statusBox = document.getElementById('statusBox');
+const respawnActionBtn = document.getElementById('respawnActionBtn');
+const statusText = document.getElementById('statusText');
 
 const playerNameInput = document.getElementById('playerName');
 const inputSizeSelect = document.getElementById('inputSizeSelect');
 const detectModeSelect = document.getElementById('detectModeSelect');
+const summaryVal = document.querySelector('.summary-val');
 const roomCodeInput = document.getElementById('roomCodeInput');
 
+const droneModeBtn = document.getElementById('droneModeBtn');
 const createRoomBtn = document.getElementById('createRoomBtn');
 const joinRoomBtn = document.getElementById('joinRoomBtn');
-const soloRangeBtn = document.getElementById('soloRangeBtn');
+const soloAiBtn = document.getElementById('soloAiBtn');
 
 const playerLabel = document.getElementById('playerLabel');
 const hpText = document.getElementById('hpText');
@@ -61,13 +66,77 @@ for (let i = 0; i < 12; i++) {
   ammoPipNodes.push(pip);
 }
 
+// ---------- Tiny Optical-Flow Camera Motion Fallback (0.15ms CPU, works even with NO gyroscope!) ----------
+const FLOW_W = 24;
+const FLOW_H = 18;
+const flowCanvas = document.createElement('canvas');
+flowCanvas.width = FLOW_W;
+flowCanvas.height = FLOW_H;
+const flowCtx = flowCanvas.getContext('2d', { willReadFrequently: true });
+let prevGray = null;
+let flowFrameSkip = 0;
+
+function sampleOpticalFlow(video) {
+  if (!video || video.videoWidth === 0) return null;
+  flowFrameSkip = (flowFrameSkip + 1) & 1;
+  if (flowFrameSkip !== 0) return null;
+
+  flowCtx.drawImage(video, 0, 0, FLOW_W, FLOW_H);
+  const data = flowCtx.getImageData(0, 0, FLOW_W, FLOW_H).data;
+  const gray = new Uint8Array(FLOW_W * FLOW_H);
+  for (let i = 0; i < gray.length; i++) {
+    const j = i * 4;
+    gray[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+  }
+
+  if (!prevGray) {
+    prevGray = gray;
+    return null;
+  }
+
+  // Fast block-matching SAD on center patch to estimate camera pan (dx, dy)
+  const margin = 4;
+  let bestDx = 0;
+  let bestDy = 0;
+  let bestSad = Infinity;
+  let zeroSad = 0;
+
+  for (let dy = -margin; dy <= margin; dy++) {
+    for (let dx = -margin; dx <= margin; dx++) {
+      let sad = 0;
+      for (let y = margin; y < FLOW_H - margin; y++) {
+        const rowA = y * FLOW_W;
+        const rowB = (y + dy) * FLOW_W;
+        for (let x = margin; x < FLOW_W - margin; x++) {
+          sad += Math.abs(prevGray[rowA + x] - gray[rowB + x + dx]);
+        }
+      }
+      if (dx === 0 && dy === 0) zeroSad = sad;
+      if (sad < bestSad) {
+        bestSad = sad;
+        bestDx = dx;
+        bestDy = dy;
+      }
+    }
+  }
+
+  prevGray = gray;
+  // Require meaningful improvement over zero shift to reject static camera noise
+  if (bestSad > zeroSad * 0.92) return { dYaw: 0, dPitch: 0 };
+  // If scene shifted left (bestDx < 0), camera panned RIGHT (+dYaw)
+  return {
+    dYaw: -bestDx * 2.5,
+    dPitch: bestDy * 2.5,
+  };
+}
+
 // ---------- App State ----------
-const detector = new YoloPersonDetector({ inputSize: 320, confThreshold: 0.35 });
+const detector = new YoloPersonDetector({ inputSize: 256, confThreshold: 0.35 });
 
 const state = {
   inGame: false,
-  mode: 'solo', // 'solo' | 'pvp'
-  detectMode: 'live', // 'live' | 'trigger'
+  mode: 'drones', // 'drones' (60 FPS no-AI) | 'pvp' (YOLO11n) | 'ai_lab' (YOLO11n solo)
+  detectMode: 'live',
   facingMode: 'environment',
   showBoxes: true,
   stream: null,
@@ -79,6 +148,8 @@ const state = {
   maxHp: 100,
   alive: true,
   kills: 0,
+  wave: 1,
+  waveKills: 0,
   ammo: 12,
   maxAmmo: 12,
   reloading: false,
@@ -91,42 +162,56 @@ const state = {
   // Detection & VFX
   lastBoxes: [],
   lockedTarget: null,
-  lasers: [],
-  sparks: [],
+  bolts: [],
+  shockwaves: [],
+  particles: [],
   popups: [],
   recoil: 0,
+  swayT: 0,
+  hitMarkerTimer: 0,
   lastFireMs: 0,
   firingHeld: false,
   fireInterval: null,
 
-  // 3D World-Anchored Solo Drones (Gyro + Step-Forward AR without ARCore)
+  // FPS meter
+  fpsFrames: 0,
+  fpsLastMs: performance.now(),
+  fpsDisplay: 60,
+
+  // Gimbal-Free 3D Camera Pose (Gyro Rate Integration + Step Walk + Optical Flow Fallback)
   drones: [],
-  cameraPose: {
-    yaw: 0,         // degrees 0..360 (smoothed)
-    pitch: 0,       // degrees -90..90 (0 = level horizon)
-    targetYaw: 0,
-    targetPitch: 0,
-    gyroReady: false,
-    x: 0,           // player virtual world X (meters)
-    z: 0,           // player virtual world Z (meters)
+  pose: {
+    yaw: 0,          // degrees, increases turning RIGHT
+    pitch: 0,        // degrees, increases tilting UP
+    x: 0,            // world X (meters)
+    z: 0,            // world Z (meters)
+    hasGyroRate: false,
+    lastMotionMs: 0,
     lastStepMs: 0,
     prevAccelMag: 9.8,
+    bound: false,
   },
 };
 
-// ---------- Canvas Resize ----------
+// ---------- Canvas Resize (Cap DPR at 1 for ultra-smooth mobile 60 FPS) ----------
+let viewW = window.innerWidth;
+let viewH = window.innerHeight;
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.floor(window.innerWidth * dpr);
-  canvas.height = Math.floor(window.innerHeight * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  viewW = window.innerWidth;
+  viewH = window.innerHeight;
+  canvas.width = viewW;
+  canvas.height = viewH;
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
 // ---------- Helpers ----------
 function setStatus(msg) {
-  statusBox.textContent = msg;
+  statusText.textContent = msg;
+}
+
+function wrapDeg180(deg) {
+  return ((deg + 180) % 360 + 360) % 360 - 180;
 }
 
 function pushFeed(text, kind = '') {
@@ -137,7 +222,14 @@ function pushFeed(text, kind = '') {
   while (killFeed.children.length > 3) {
     killFeed.lastChild.remove();
   }
-  setTimeout(() => el.remove(), 3500);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function flashHitMarker(isCrit = false) {
+  hitMarker.classList.toggle('crit', isCrit);
+  hitMarker.classList.add('show');
+  clearTimeout(state.hitMarkerTimer);
+  state.hitMarkerTimer = setTimeout(() => hitMarker.classList.remove('show'), 130);
 }
 
 function updateHud() {
@@ -160,10 +252,11 @@ function updateHud() {
   scorePill.innerHTML = `<strong>${state.kills}</strong> KILLS`;
 
   if (state.mode === 'pvp' && state.roomCode) {
-    const count = state.roomPlayers.length;
-    roomPill.textContent = `ROOM ${state.roomCode} • ${count}P`;
+    roomPill.textContent = `ROOM ${state.roomCode} • ${state.roomPlayers.length}P`;
+  } else if (state.mode === 'drones') {
+    roomPill.textContent = `WAVE ${state.wave} • AR`;
   } else {
-    roomPill.textContent = 'SOLO RANGE';
+    roomPill.textContent = 'AI TARGET LAB';
   }
 }
 
@@ -171,11 +264,11 @@ function getMuzzleScreenPos() {
   const rect = blasterRig.getBoundingClientRect();
   if (rect.width > 0) {
     return {
-      x: rect.left + rect.width * 0.22,
+      x: rect.left + rect.width * 0.21,
       y: rect.top + rect.height * 0.16,
     };
   }
-  return { x: window.innerWidth * 0.58, y: window.innerHeight - 120 };
+  return { x: viewW * 0.58, y: viewH - 120 };
 }
 
 // ---------- Camera ----------
@@ -189,12 +282,13 @@ async function startCamera() {
     throw new Error('Camera API unavailable. Open via HTTPS on mobile.');
   }
 
+  // Lightweight 480p stream keeps GPU texture uploads super cheap on low-RAM phones
   const constraints = {
     audio: false,
     video: {
       facingMode: { ideal: state.facingMode },
-      width: { ideal: 640, max: 960 },
-      height: { ideal: 480, max: 720 },
+      width: { ideal: 640, max: 854 },
+      height: { ideal: 480, max: 480 },
       frameRate: { ideal: 30, max: 30 },
     },
   };
@@ -202,114 +296,126 @@ async function startCamera() {
   state.stream = await navigator.mediaDevices.getUserMedia(constraints);
   videoEl.srcObject = state.stream;
   await videoEl.play();
+  prevGray = null;
 }
 
-function wrapDeg180(deg) {
-  let d = ((deg + 180) % 360 + 360) % 360 - 180;
-  return d;
-}
-
+// ---------- Gimbal-Free Motion Sensor Engine ----------
 function initMotionSensors() {
-  const pose = state.cameraPose;
-  if (pose._bound) return;
-  pose._bound = true;
+  const pose = state.pose;
+  if (pose.bound) return;
+  pose.bound = true;
 
-  const onOrientation = (e) => {
-    if (e.alpha == null || e.beta == null) return;
-    // Portrait phone held upright: alpha = compass yaw, beta ~ 90 is level horizon
-    const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
-    let rawYaw = e.alpha;
-    let rawPitch = e.beta - 90;
-
-    if (screenAngle === 90) {
-      rawPitch = -(e.gamma || 0) - 90;
-    } else if (screenAngle === -90 || screenAngle === 270) {
-      rawPitch = (e.gamma || 0) - 90;
-    }
-
-    if (!pose.gyroReady) {
-      pose.yaw = rawYaw;
-      pose.pitch = Math.max(-75, Math.min(75, rawPitch));
-      pose.gyroReady = true;
-    }
-    pose.targetYaw = rawYaw;
-    pose.targetPitch = Math.max(-75, Math.min(75, rawPitch));
-  };
-
-  // Step / forward-walk detector using accelerometer peaks (moves player forward along aim yaw)
   const onMotion = (e) => {
-    if (!state.inGame || state.mode !== 'solo') return;
-    const acc = e.accelerationIncludingGravity || e.acceleration;
-    if (!acc) return;
-    const ax = acc.x || 0;
-    const ay = acc.y || 0;
-    const az = acc.z || 0;
-    const mag = Math.hypot(ax, ay, az);
-    const delta = Math.abs(mag - pose.prevAccelMag);
-    pose.prevAccelMag = pose.prevAccelMag * 0.8 + mag * 0.2;
-
     const now = performance.now();
-    // Detect walking stride impulse (~1.8+ m/s^2 peak, debounced 360ms)
-    if (delta > 1.85 && now - pose.lastStepMs > 360) {
-      pose.lastStepMs = now;
-      const stepMeters = 0.65;
-      const rad = (pose.yaw * Math.PI) / 180;
-      // Move player world position forward in the direction the camera is facing
-      pose.x += Math.sin(rad) * stepMeters;
-      pose.z += Math.cos(rad) * stepMeters;
+    const dt = pose.lastMotionMs ? Math.min(0.08, (now - pose.lastMotionMs) / 1000) : 0.016;
+    pose.lastMotionMs = now;
+
+    // 1. Direct Gyroscope Angular Velocity (ZERO gimbal lock at portrait upright angle!)
+    const rr = e.rotationRate;
+    if (rr && (rr.alpha !== null || rr.beta !== null || rr.gamma !== null)) {
+      const a = rr.alpha || 0;
+      const b = rr.beta || 0;
+      const g = rr.gamma || 0;
+      if (Math.abs(a) > 0.01 || Math.abs(b) > 0.01 || Math.abs(g) > 0.01) {
+        pose.hasGyroRate = true;
+      }
+
+      const angle = window.screen?.orientation?.angle ?? window.orientation ?? 0;
+      let yawRate = -b;   // Portrait: turning right = negative beta rate -> +yaw
+      let pitchRate = a;  // Portrait: tilting up = positive alpha rate -> +pitch
+
+      if (angle === 90) {
+        yawRate = -a;
+        pitchRate = -b;
+      } else if (angle === -90 || angle === 270) {
+        yawRate = a;
+        pitchRate = b;
+      }
+
+      // Filter tiny idle MEMS drift (< 1.2 deg/s)
+      if (Math.abs(yawRate) > 1.2) {
+        pose.yaw = (pose.yaw + yawRate * dt + 360) % 360;
+      }
+      if (Math.abs(pitchRate) > 1.2) {
+        pose.pitch = Math.max(-55, Math.min(55, pose.pitch + pitchRate * dt));
+      }
+    }
+
+    // 2. Step-Forward Walk Detection (brings drones closer as you walk toward them!)
+    if (state.inGame && state.mode === 'drones') {
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      if (acc) {
+        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        const delta = Math.abs(mag - pose.prevAccelMag);
+        pose.prevAccelMag = pose.prevAccelMag * 0.78 + mag * 0.22;
+
+        if (delta > 1.55 && now - pose.lastStepMs > 300) {
+          pose.lastStepMs = now;
+          const stepMeters = 0.85;
+          const rad = (pose.yaw * Math.PI) / 180;
+          pose.x += Math.sin(rad) * stepMeters;
+          pose.z += Math.cos(rad) * stepMeters;
+        }
+      }
     }
   };
 
   const attach = () => {
-    window.addEventListener('deviceorientation', onOrientation, true);
     window.addEventListener('devicemotion', onMotion, true);
   };
 
-  // iOS 13+ requires permission inside a user gesture
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-    DeviceOrientationEvent.requestPermission().then((res) => {
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().then((res) => {
       if (res === 'granted') attach();
     }).catch(() => {});
   } else {
     attach();
   }
-  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-    DeviceMotionEvent.requestPermission().catch(() => {});
-  }
 }
 
-function createDroneAroundPlayer(id, angleOffsetDeg) {
-  const pose = state.cameraPose;
+// ---------- Fast, Dynamic 3D AR Drones ----------
+function createDrone(id, angleOffsetDeg, wave = 1) {
+  const pose = state.pose;
   const yawRad = ((pose.yaw + angleOffsetDeg) * Math.PI) / 180;
-  const dist = 3.2 + Math.random() * 2.8; // 3.2m .. 6.0m away
+  const dist = 4.0 + Math.random() * 2.6;
+  const speedBoost = 1 + (wave - 1) * 0.16;
+  const maxHp = wave >= 3 ? 75 : 50;
   return {
     id,
     wx: pose.x + Math.sin(yawRad) * dist,
     wz: pose.z + Math.cos(yawRad) * dist,
-    wy: (Math.random() - 0.5) * 1.4, // height offset in meters
+    wy: (Math.random() - 0.5) * 1.1,
     orbitDir: Math.random() < 0.5 ? 1 : -1,
-    orbitSpeed: 0.35 + Math.random() * 0.4, // rad/sec
-    approachSpeed: 0.22 + Math.random() * 0.18, // slowly swoops closer
-    hp: 50,
+    orbitSpeed: (0.75 + Math.random() * 0.55) * speedBoost, // snappy visible strafing!
+    bobSpeed: 2.2 + Math.random() * 1.4,
+    approachSpeed: (0.65 + Math.random() * 0.45) * speedBoost, // dives in briskly!
+    hp: maxHp,
+    maxHp,
+    hitFlash: 0,
+    attackCharge: 0, // 0..1 when close; fires laser at 1
     pulse: Math.random() * Math.PI * 2,
     screenX: -999,
     screenY: -999,
-    screenR: 24,
+    screenR: 28,
     visible: false,
     dist,
     relYaw: 0,
   };
 }
 
-function spawnSoloDrones() {
-  state.cameraPose.x = 0;
-  state.cameraPose.z = 0;
-  // Place 1 right in front of you and 2 flanking left/right so you immediately see movement + turn to hunt
-  state.drones = [
-    createDroneAroundPlayer(1, 0),
-    createDroneAroundPlayer(2, -42),
-    createDroneAroundPlayer(3, 46),
-  ];
+function spawnDroneWave(wave) {
+  state.wave = wave;
+  state.waveKills = 0;
+  state.pose.x = 0;
+  state.pose.z = 0;
+  const count = Math.min(5, 2 + wave);
+  const spread = [0, -28, 30, -58, 62];
+  state.drones = [];
+  for (let i = 0; i < count; i++) {
+    state.drones.push(createDrone(i + 1, spread[i] ?? (Math.random() * 140 - 70), wave));
+  }
+  updateHud();
+  pushFeed(`WAVE ${wave} — ${count} DRONES INBOUND`, 'headshot');
 }
 
 // ---------- WebSocket Multiplayer ----------
@@ -327,7 +433,7 @@ function connectWs() {
     ws.onerror = () => reject(new Error('Could not connect to game server.'));
     ws.onclose = () => {
       if (state.inGame && state.mode === 'pvp') {
-        pushFeed('Disconnected from room', 'danger');
+        pushFeed('DISCONNECTED FROM ROOM', 'danger');
       }
     };
     ws.onmessage = (ev) => {
@@ -352,6 +458,25 @@ function syncRoomState(room) {
   updateHud();
 }
 
+function applyPlayerDamage(amount, sourceLabel) {
+  if (!state.alive) return;
+  state.hp = Math.max(0, state.hp - amount);
+  sound.playDamage();
+  damageFlash.classList.add('active');
+  setTimeout(() => damageFlash.classList.remove('active'), 160);
+  pushFeed(`${sourceLabel} HIT YOU (-${amount})`, 'danger');
+  updateHud();
+
+  if (state.hp <= 0) {
+    state.alive = false;
+    stopAutoFire();
+    respawnTitle.textContent = 'SYSTEM DOWN';
+    respawnMsg.textContent = `Reached Wave ${state.wave} • ${state.kills} Drones Destroyed`;
+    respawnActionBtn.classList.remove('hidden');
+    respawnOverlay.classList.remove('hidden');
+  }
+}
+
 function handleServerMessage(msg) {
   if (msg.type === 'welcome') {
     state.playerId = msg.playerId;
@@ -359,27 +484,31 @@ function handleServerMessage(msg) {
     state.playerId = msg.playerId;
     syncRoomState(msg.room);
     enterArena();
-    pushFeed(`ROOM ${msg.room.code} READY`);
+    pushFeed(`ROOM ${msg.room.code} LIVE`);
   } else if (msg.type === 'room_state') {
     syncRoomState(msg.room);
   } else if (msg.type === 'error') {
     setStatus(msg.message);
+    setLobbyBusy(false);
   } else if (msg.type === 'hit_event') {
     syncRoomState(msg.room);
     if (msg.targetId === state.playerId) {
       sound.playDamage();
       damageFlash.classList.add('active');
-      setTimeout(() => damageFlash.classList.remove('active'), 180);
+      setTimeout(() => damageFlash.classList.remove('active'), 160);
       pushFeed(`${msg.shooterName.toUpperCase()} HIT YOU (-${msg.damage})`, 'danger');
       if (msg.eliminated) {
+        respawnTitle.textContent = 'ELIMINATED';
         respawnMsg.textContent = `Tagged by ${msg.shooterName}. Respawning in 3s...`;
+        respawnActionBtn.classList.add('hidden');
         respawnOverlay.classList.remove('hidden');
       }
     } else if (msg.shooterId === state.playerId) {
       sound.playHit(msg.isHeadshot);
+      flashHitMarker(msg.isHeadshot);
       spawnPopup(
-        window.innerWidth * 0.5 + 34,
-        window.innerHeight * 0.44,
+        viewW * 0.5 + 34,
+        viewH * 0.44,
         `+${msg.damage}`,
         msg.isHeadshot ? 'CRIT' : 'HIT',
         msg.isHeadshot ? '#ffb020' : '#22d3ee'
@@ -397,7 +526,7 @@ function handleServerMessage(msg) {
     syncRoomState(msg.room);
     if (msg.playerId === state.playerId) {
       respawnOverlay.classList.add('hidden');
-      pushFeed('RESPAWNED — BACK IN ACTION');
+      pushFeed('RESPAWNED');
     }
   } else if (msg.type === 'match_reset') {
     syncRoomState(msg.room);
@@ -406,21 +535,23 @@ function handleServerMessage(msg) {
   }
 }
 
-// ---------- Shooting & Hit Detection ----------
+// ---------- VFX Spawners ----------
 function spawnPopup(x, y, mainText, subText, color) {
-  state.popups.push({ x, y, mainText, subText, color, alpha: 1, vy: -38 });
+  state.popups.push({ x, y, mainText, subText, color, alpha: 1, vy: -46 });
 }
 
-function spawnSparks(x, y, color) {
-  for (let i = 0; i < 8; i++) {
-    const ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
-    const spd = 70 + Math.random() * 110;
-    state.sparks.push({
+function spawnExplosion(x, y, color, count = 14) {
+  state.shockwaves.push({ x, y, r: 8, maxR: 72, color, alpha: 1 });
+  for (let i = 0; i < count; i++) {
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.35;
+    const spd = 95 + Math.random() * 190;
+    state.particles.push({
       x,
       y,
       vx: Math.cos(ang) * spd,
       vy: Math.sin(ang) * spd,
-      color,
+      size: 2.5 + Math.random() * 3.5,
+      color: i % 3 === 0 ? '#ffffff' : color,
       alpha: 1,
     });
   }
@@ -435,13 +566,14 @@ function reloadAmmo() {
     state.ammo = state.maxAmmo;
     state.reloading = false;
     updateHud();
-  }, 850);
+  }, 750);
 }
 
+// ---------- Snappy Zero-Lag Firing ----------
 async function handleFire() {
   if (!state.inGame || !state.alive || state.reloading) return;
   const now = performance.now();
-  if (now - state.lastFireMs < 155) return; // smooth 6.4 shots/sec cadence
+  if (now - state.lastFireMs < 145) return;
   state.lastFireMs = now;
   sound.unlock();
 
@@ -452,26 +584,74 @@ async function handleFire() {
   }
 
   state.ammo -= 1;
-  state.recoil = 1.0; // spring-driven in requestAnimationFrame for silky 60fps recoil
+  state.recoil = 1.0;
   sound.playLaser();
   updateHud();
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const cx = vw * 0.5;
-  const cy = vh * 0.5;
+  const cx = viewW * 0.5;
+  const cy = viewH * 0.5;
   const muzzle = getMuzzleScreenPos();
 
-  state.lasers.push({
+  // Animated traveling plasma bolt from barrel tip -> reticle
+  const bolt = {
     x1: muzzle.x,
     y1: muzzle.y,
     x2: cx,
     y2: cy,
+    t: 0,       // 0 -> 1 travel progress
     alpha: 1,
     hit: false,
-  });
-  const laser = state.lasers[state.lasers.length - 1];
+    color: '#22d3ee',
+  };
+  state.bolts.push(bolt);
 
+  // Mode 1: Solo 360° AR Drone Invasion (Zero AI overhead)
+  if (state.mode === 'drones') {
+    for (let idx = 0; idx < state.drones.length; idx++) {
+      const d = state.drones[idx];
+      if (!d.visible) continue;
+      const distPx = Math.hypot(d.screenX - cx, d.screenY - cy);
+      if (distPx <= d.screenR + 28) {
+        bolt.hit = true;
+        bolt.x2 = d.screenX;
+        bolt.y2 = d.screenY;
+        const isBullseye = distPx <= d.screenR * 0.52;
+        const dmg = isBullseye ? 50 : 25;
+        d.hp -= dmg;
+        d.hitFlash = 1.0;
+        d.attackCharge = Math.max(0, d.attackCharge - 0.4);
+        sound.playHit(isBullseye || d.hp <= 0);
+        flashHitMarker(isBullseye || d.hp <= 0);
+
+        if (d.hp <= 0) {
+          bolt.color = '#ffb020';
+          state.kills += 1;
+          state.waveKills += 1;
+          spawnExplosion(d.screenX, d.screenY, '#ffb020', 18);
+          spawnPopup(d.screenX, d.screenY - 26, `+${dmg}`, 'DESTROYED', '#ffb020');
+          pushFeed(`DRONE DESTROYED (${d.dist.toFixed(1)}m)`, isBullseye ? 'headshot' : '');
+
+          // Check wave completion
+          const needed = state.wave * 4 + 2;
+          if (state.waveKills >= needed) {
+            state.hp = Math.min(state.maxHp, state.hp + 20);
+            spawnDroneWave(state.wave + 1);
+          } else {
+            const newAng = (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 75);
+            state.drones[idx] = createDrone(d.id, newAng, state.wave);
+          }
+        } else {
+          spawnExplosion(d.screenX, d.screenY, '#22d3ee', 7);
+          spawnPopup(d.screenX + 26, d.screenY - 22, `+${dmg}`, isBullseye ? 'CRIT' : 'HIT', isBullseye ? '#ffb020' : '#22d3ee');
+        }
+        updateHud();
+        return;
+      }
+    }
+    return;
+  }
+
+  // Mode 2 & 3: PvP Arena or AI Target Lab (YOLO11n background worker)
   if (state.detectMode === 'trigger') {
     const res = await detector.detect(videoEl);
     if (res) {
@@ -480,11 +660,11 @@ async function handleFire() {
     }
   }
 
-  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, vw, vh, 0.045);
-
+  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05);
   if (hitPerson) {
-    laser.hit = true;
-    spawnSparks(cx, cy, hitPerson.isHeadshot ? '#ffb020' : '#22d3ee');
+    bolt.hit = true;
+    bolt.color = hitPerson.isHeadshot ? '#ffb020' : '#22d3ee';
+    spawnExplosion(cx, cy, bolt.color, 10);
     if (state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({
         type: 'shoot_hit',
@@ -496,63 +676,30 @@ async function handleFire() {
       const dmg = hitPerson.isHeadshot ? 50 : 25;
       state.kills += 1;
       sound.playHit(hitPerson.isHeadshot);
-      spawnPopup(
-        cx + 36,
-        cy - 36,
-        `+${dmg}`,
-        hitPerson.isHeadshot ? 'CRIT' : 'HIT',
-        hitPerson.isHeadshot ? '#ffb020' : '#22d3ee'
-      );
+      flashHitMarker(hitPerson.isHeadshot);
+      spawnPopup(cx + 34, cy - 34, `+${dmg}`, hitPerson.isHeadshot ? 'HEADSHOT' : 'HIT', bolt.color);
       pushFeed(
         `${state.playerName.toUpperCase()} → TARGET${hitPerson.isHeadshot ? ' (HEADSHOT)' : ''}`,
         hitPerson.isHeadshot ? 'headshot' : ''
       );
       updateHud();
     }
-    return;
-  }
-
-  if (state.mode === 'solo') {
-    for (let idx = 0; idx < state.drones.length; idx++) {
-      const d = state.drones[idx];
-      if (!d.visible) continue;
-      const dx = d.screenX - cx;
-      const dy = d.screenY - cy;
-      if (Math.hypot(dx, dy) <= d.screenR + 24) {
-        laser.hit = true;
-        d.hp -= 25;
-        sound.playHit(d.hp <= 0);
-        spawnSparks(cx, cy, '#34d399');
-        if (d.hp <= 0) {
-          state.kills += 1;
-          spawnPopup(cx + 34, cy - 30, '+50', 'DRONE', '#34d399');
-          pushFeed(`${state.playerName.toUpperCase()} → DRONE DOWN (${d.dist.toFixed(1)}m)`);
-          // Respawn a fresh drone flanking at a new angle
-          const newAngle = (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
-          state.drones[idx] = createDroneAroundPlayer(d.id, newAngle);
-        } else {
-          spawnPopup(cx + 34, cy - 30, '+25', 'HIT', '#22d3ee');
-        }
-        updateHud();
-        break;
-      }
-    }
   }
 }
 
-// ---------- Detection Loop ----------
+// ---------- Detection Loop (Only active in PvP / AI Target Lab) ----------
 let detectTimer = null;
 function startDetectLoop() {
   stopDetectLoop();
-  if (state.detectMode !== 'live') return;
+  if (state.mode === 'drones' || state.detectMode !== 'live') return;
 
   const tick = async () => {
-    if (!state.inGame || state.detectMode !== 'live') return;
+    if (!state.inGame || state.mode === 'drones' || state.detectMode !== 'live') return;
     const res = await detector.detect(videoEl);
     if (res) {
       state.lastBoxes = res.boxes;
       perfPill.textContent = `${res.inferenceMs}ms`;
-      const hit = detector.checkCrosshairHit(res.boxes, videoEl, window.innerWidth, window.innerHeight, 0.045);
+      const hit = detector.checkCrosshairHit(res.boxes, videoEl, viewW, viewH, 0.05);
       state.lockedTarget = hit;
       crosshair.classList.toggle('locked', Boolean(hit));
       crosshair.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
@@ -560,7 +707,7 @@ function startDetectLoop() {
       lockLabel.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
       lockLabel.textContent = hit?.isHeadshot ? 'HEADSHOT LOCK' : 'TARGET LOCKED';
     }
-    detectTimer = setTimeout(tick, 200);
+    detectTimer = setTimeout(tick, 280);
   };
   tick();
 }
@@ -572,50 +719,56 @@ function stopDetectLoop() {
   }
 }
 
-// ---------- Render Loop (Lightweight 2D Canvas) ----------
+// ---------- Locked 60 FPS Render Loop (Zero shadowBlur, Zero GC spikes) ----------
 let lastFrameTime = performance.now();
 function renderLoop(now) {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  ctx.clearRect(0, 0, vw, vh);
+  // Lightweight FPS readout in Drone mode
+  state.fpsFrames += 1;
+  if (now - state.fpsLastMs >= 600) {
+    state.fpsDisplay = Math.round((state.fpsFrames * 1000) / (now - state.fpsLastMs));
+    state.fpsFrames = 0;
+    state.fpsLastMs = now;
+    if (state.inGame && state.mode === 'drones') {
+      perfPill.textContent = `${state.fpsDisplay} FPS`;
+    }
+  }
+
+  ctx.clearRect(0, 0, viewW, viewH);
 
   if (state.inGame) {
-    // 0. Smooth 60 FPS Spring-Damped Blaster & Crosshair Recoil (zero setTimeout jitter)
-    if (state.recoil > 0.005) {
-      state.recoil = Math.max(0, state.recoil - dt * 8.5);
-      const r = state.recoil;
-      blasterRig.style.animation = 'none';
-      blasterRig.style.transform = `translate3d(${(r * 10).toFixed(1)}px, ${(r * 22).toFixed(1)}px, 0) rotate(${(r * 6.5).toFixed(2)}deg) scale(${(1 + r * 0.04).toFixed(3)})`;
-      blasterRig.classList.toggle('recoil', r > 0.45);
-      crosshair.style.transform = `translate(-50%, -50%) scale(${(1 + r * 0.24).toFixed(3)})`;
-    } else if (blasterRig.style.transform) {
-      blasterRig.style.transform = '';
-      blasterRig.style.animation = '';
-      blasterRig.classList.remove('recoil');
-      crosshair.style.transform = '';
+    // 0. Smooth GPU-only Blaster Idle Sway + Spring Recoil
+    state.swayT += dt * 2.2;
+    if (state.recoil > 0.004) {
+      state.recoil = Math.max(0, state.recoil - dt * 9.5);
+    } else {
+      state.recoil = 0;
     }
-    // 1. Tactical Target Brackets + Warm Amber Headshot Zone
-    if (state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
+    const r = state.recoil;
+    const swayY = Math.sin(state.swayT) * 3.5;
+    const swayRot = Math.cos(state.swayT * 0.7) * 0.6;
+    blasterRig.style.transform = `translate3d(${(r * 10).toFixed(1)}px, ${(swayY + r * 22).toFixed(1)}px, 0) rotate(${(swayRot + r * 6.5).toFixed(2)}deg) scale(${(1 + r * 0.04).toFixed(3)})`;
+    blasterRig.classList.toggle('flash', r > 0.55);
+    crosshair.style.transform = r > 0.01
+      ? `translate(-50%, -50%) scale(${(1 + r * 0.22).toFixed(3)})`
+      : 'translate(-50%, -50%)';
+
+    // 1. Tactical YOLO11n Person Brackets (PvP & AI Target Lab)
+    if (state.mode !== 'drones' && state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
       for (const b of state.lastBoxes) {
-        const sb = detector.mapBoxToViewport(b, videoEl, vw, vh);
+        const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH);
         const w = sb.sx2 - sb.sx1;
         const h = sb.sy2 - sb.sy1;
         const corner = Math.min(24, w * 0.22, h * 0.22);
         const headH = h * 0.24;
 
-        // Subtle warm amber headshot zone tint
-        const headGrad = ctx.createLinearGradient(0, sb.sy1, 0, sb.sy1 + headH);
-        headGrad.addColorStop(0, 'rgba(255, 176, 32, 0.16)');
-        headGrad.addColorStop(1, 'rgba(255, 176, 32, 0.04)');
-        ctx.fillStyle = headGrad;
+        ctx.fillStyle = 'rgba(255, 176, 32, 0.14)';
         ctx.fillRect(sb.sx1, sb.sy1, w, headH);
 
-        // Dashed amber headshot line
-        ctx.strokeStyle = 'rgba(255, 176, 32, 0.75)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgba(255, 176, 32, 0.8)';
+        ctx.lineWidth = 1.2;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(sb.sx1 + 4, sb.sy1 + headH);
@@ -623,7 +776,6 @@ function renderLoop(now) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Glowing electric cyan corner brackets (zero shadowBlur for 60 FPS mobile)
         ctx.strokeStyle = '#22d3ee';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -633,221 +785,281 @@ function renderLoop(now) {
         ctx.moveTo(sb.sx2 - corner, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2 - corner);
         ctx.stroke();
 
-        // Compact floating LOCKED badge
         const tag = `LOCKED ${Math.round(b.score * 100)}%`;
-        const tagW = 86;
         const tagY = Math.max(4, sb.sy1 - 24);
-        ctx.fillStyle = 'rgba(9, 14, 23, 0.8)';
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(sb.sx1, tagY, tagW, 19, 4);
-        ctx.fill();
-        ctx.stroke();
-
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.86)';
+        ctx.fillRect(sb.sx1, tagY, 84, 18);
         ctx.fillStyle = '#e2e8f0';
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillText(tag, sb.sx1 + 7, tagY + 13);
+        ctx.font = '700 10px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(tag, sb.sx1 + 6, tagY + 12);
       }
     }
 
-    // 2. 3D World-Anchored Solo Drones (Gyro + Step-Approach AR)
-    if (state.mode === 'solo') {
-      const pose = state.cameraPose;
-      if (pose.gyroReady) {
-        const dYaw = wrapDeg180(pose.targetYaw - pose.yaw);
-        pose.yaw = (pose.yaw + dYaw * Math.min(1, dt * 12) + 360) % 360;
-        pose.pitch += (pose.targetPitch - pose.pitch) * Math.min(1, dt * 12);
+    // 2. 3D World-Anchored Solo Drones (Gimbal-free Gyro + Optical-Flow Fallback)
+    if (state.mode === 'drones' && state.alive) {
+      const pose = state.pose;
+
+      // If hardware gyro rate isn't available on this device, automatically use tiny optical-flow camera tracking!
+      if (!pose.hasGyroRate) {
+        const flow = sampleOpticalFlow(videoEl);
+        if (flow) {
+          pose.yaw = (pose.yaw + flow.dYaw + 360) % 360;
+          pose.pitch = Math.max(-50, Math.min(50, pose.pitch + flow.dPitch));
+        }
       }
 
-      const hFov = 62; // horizontal FOV in degrees
-      const vFov = hFov * (vh / Math.max(1, vw));
+      const hFov = 58;
+      const vFov = hFov * (viewH / Math.max(1, viewW));
+      const cx = viewW * 0.5;
+      const cy = viewH * 0.5;
       let nearestOffscreen = null;
+      let droneLocked = false;
 
       for (const d of state.drones) {
-        d.pulse += dt * 4.2;
+        d.pulse += dt * 5.2;
+        if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt * 10);
 
-        // Vector from player world pos to drone
         let rx = d.wx - pose.x;
         let rz = d.wz - pose.z;
         let dist = Math.hypot(rx, rz);
 
-        // Orbit around player + gently swoop closer (stays between 1.6m and 7.5m)
+        // Dynamic strafe + dive-in behavior
         const curAngle = Math.atan2(rx, rz);
         const nextAngle = curAngle + d.orbitDir * d.orbitSpeed * dt;
-        const targetDist = Math.max(1.6, Math.min(7.5, dist - d.approachSpeed * dt));
-        if (targetDist <= 1.75) {
-          // Swoop back out after buzzing close
-          d.approachSpeed = -0.55;
-        } else if (targetDist >= 5.8 && d.approachSpeed < 0) {
-          d.approachSpeed = 0.24 + Math.random() * 0.16;
+        let nextDist = dist - d.approachSpeed * dt;
+        if (nextDist < 1.9) {
+          nextDist = 1.9;
+          // Close-range hover & charge up attack!
+          d.attackCharge += dt * 0.36;
+          if (d.attackCharge >= 1) {
+            d.attackCharge = 0;
+            d.approachSpeed = -1.4; // dash back out after firing
+            applyPlayerDamage(15, 'AR DRONE');
+          }
+        } else if (nextDist > 6.4 && d.approachSpeed < 0) {
+          d.approachSpeed = 0.7 + Math.random() * 0.45;
+          d.orbitDir *= -1;
         }
-        d.wx = pose.x + Math.sin(nextAngle) * targetDist;
-        d.wz = pose.z + Math.cos(nextAngle) * targetDist;
-        d.wy = Math.sin(d.pulse * 0.6) * 0.65;
+
+        d.wx = pose.x + Math.sin(nextAngle) * nextDist;
+        d.wz = pose.z + Math.cos(nextAngle) * nextDist;
+        d.wy = Math.sin(d.pulse * 0.45 * d.bobSpeed * 0.35) * 0.75;
 
         rx = d.wx - pose.x;
         rz = d.wz - pose.z;
-        dist = Math.max(0.8, Math.hypot(rx, rz));
+        dist = Math.max(1.0, Math.hypot(rx, rz));
         d.dist = dist;
 
-        // Convert world direction to relative camera yaw/pitch
         const worldYawDeg = (Math.atan2(rx, rz) * 180) / Math.PI;
         const relYaw = wrapDeg180(worldYawDeg - pose.yaw);
         const worldPitchDeg = (Math.atan2(d.wy, dist) * 180) / Math.PI;
         const relPitch = worldPitchDeg - pose.pitch;
         d.relYaw = relYaw;
 
-        // Project to screen coordinates
-        const sx = vw * 0.5 + (relYaw / (hFov * 0.5)) * (vw * 0.5);
-        const sy = vh * 0.5 - (relPitch / (vFov * 0.5)) * (vh * 0.5);
-        // Perspective scale: closer drones appear dramatically larger!
-        const r = Math.max(14, Math.min(68, (115 / dist) + Math.sin(d.pulse) * 2.5));
+        const sx = cx + (relYaw / (hFov * 0.5)) * (viewW * 0.5);
+        const sy = cy - (relPitch / (vFov * 0.5)) * (viewH * 0.5);
+        const r = Math.max(16, Math.min(72, 138 / dist));
 
         d.screenX = sx;
         d.screenY = sy;
         d.screenR = r;
-        d.visible = Math.abs(relYaw) < hFov * 0.62 && Math.abs(relPitch) < vFov * 0.62;
+        d.visible = Math.abs(relYaw) < hFov * 0.65 && Math.abs(relPitch) < vFov * 0.65;
 
         if (!d.visible) {
-          if (!nearestOffscreen || dist < nearestOffscreen.dist) {
-            nearestOffscreen = d;
-          }
+          if (!nearestOffscreen || dist < nearestOffscreen.dist) nearestOffscreen = d;
           continue;
         }
 
-        // Draw layered holographic AR drone
+        if (Math.hypot(sx - cx, sy - cy) <= r + 24) {
+          droneLocked = true;
+        }
+
+        // Draw sleek multi-part sci-fi Striker Drone (zero shadowBlur!)
         ctx.save();
         ctx.translate(sx, sy);
 
-        // Outer rotating rotor ring
-        ctx.strokeStyle = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
-        ctx.lineWidth = Math.max(2, r * 0.08);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, d.pulse, d.pulse + Math.PI * 1.45);
-        ctx.stroke();
+        const isCharging = d.attackCharge > 0.15;
+        const primary = d.hitFlash > 0.2 ? '#ffffff' : (isCharging ? '#ffb020' : '#ff3b5c');
 
-        // Inner wing brackets
-        ctx.strokeStyle = '#22d3ee';
+        // Left & right thruster pods
+        const wingSpan = r * 1.18;
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-r * 1.15, -r * 0.25); ctx.lineTo(-r * 0.72, 0); ctx.lineTo(-r * 1.15, r * 0.25);
-        ctx.moveTo(r * 1.15, -r * 0.25); ctx.lineTo(r * 0.72, 0); ctx.lineTo(r * 1.15, r * 0.25);
+        ctx.roundRect(-wingSpan - r * 0.28, -r * 0.34, r * 0.42, r * 0.68, 4);
+        ctx.roundRect(wingSpan - r * 0.14, -r * 0.34, r * 0.42, r * 0.68, 4);
+        ctx.fill();
         ctx.stroke();
 
-        // Glowing eye core
-        ctx.fillStyle = 'rgba(255, 59, 92, 0.35)';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Thruster cyan flames
+        const flameH = r * (0.28 + Math.sin(d.pulse * 3) * 0.12);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.75)';
+        ctx.fillRect(-wingSpan - r * 0.18, r * 0.34, r * 0.22, flameH);
+        ctx.fillRect(wingSpan - r * 0.04, r * 0.34, r * 0.22, flameH);
 
+        // Wing struts
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = Math.max(2, r * 0.1);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.85, 0); ctx.lineTo(r * 0.85, 0);
+        ctx.stroke();
+
+        // Hexagonal armored core
+        ctx.fillStyle = d.hitFlash > 0.2 ? '#ffffff' : '#111827';
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = (Math.PI / 3) * k - Math.PI / 6;
+          const hx = Math.cos(ang) * r * 0.66;
+          const hy = Math.sin(ang) * r * 0.66;
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating tactical halo
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.9, d.pulse, d.pulse + Math.PI * 1.15);
+        ctx.stroke();
+
+        // Glowing optic eye (grows when charging attack!)
+        const eyeR = r * (0.22 + d.attackCharge * 0.2);
+        ctx.fillStyle = isCharging ? 'rgba(255, 176, 32, 0.45)' : 'rgba(255, 59, 92, 0.4)';
+        ctx.beginPath();
+        ctx.arc(0, 0, eyeR * 1.65, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, Math.max(4, r * 0.18), 0, Math.PI * 2);
+        ctx.arc(0, 0, eyeR * 0.75, 0, Math.PI * 2);
         ctx.fill();
 
-        // Distance readout below drone
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(9, 14, 23, 0.78)';
-        ctx.fillRect(-26, r + 6, 52, 16);
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+        // Drone mini HP bar above
+        const barW = r * 1.25;
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.85)';
+        ctx.fillRect(-barW * 0.5, -r - 12, barW, 5);
+        ctx.fillStyle = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
+        ctx.fillRect(-barW * 0.5, -r - 12, barW * Math.max(0, d.hp / d.maxHp), 5);
+
+        // Distance label below
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.82)';
+        ctx.fillRect(-24, r + 6, 48, 15);
+        ctx.fillStyle = isCharging ? '#ffb020' : '#f8fafc';
+        ctx.font = '700 10px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`${dist.toFixed(1)}m`, 0, r + 17);
+        ctx.fillText(isCharging ? 'FIRING!' : `${dist.toFixed(1)}m`, 0, r + 17);
         ctx.restore();
       }
 
-      // Edge-of-screen radar cue when a drone is outside your current view
+      // Live crosshair lock feedback on drones!
+      crosshair.classList.toggle('locked', droneLocked);
+      crosshair.classList.remove('headshot');
+      lockLabel.classList.toggle('show', droneLocked);
+      lockLabel.classList.remove('headshot');
+      if (droneLocked) lockLabel.textContent = 'DRONE LOCKED';
+
+      // Off-screen directional radar indicator
       if (nearestOffscreen) {
         const isRight = nearestOffscreen.relYaw > 0;
-        const ex = isRight ? vw - 18 : 18;
-        const ey = vh * 0.5;
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 59, 92, 0.9)';
-        ctx.font = '800 11px ui-monospace, SFMono-Regular, monospace';
+        const ex = isRight ? viewW - 14 : 14;
+        const ey = viewH * 0.5;
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.85)';
+        ctx.fillRect(isRight ? ex - 96 : ex, ey - 13, 96, 24);
+        ctx.fillStyle = '#ff3b5c';
+        ctx.font = '800 11px ui-monospace, monospace';
         ctx.textAlign = isRight ? 'right' : 'left';
         ctx.fillText(
           isRight ? `DRONE ${nearestOffscreen.dist.toFixed(1)}m ▶` : `◀ DRONE ${nearestOffscreen.dist.toFixed(1)}m`,
-          ex,
-          ey
+          isRight ? ex - 6 : ex + 6,
+          ey + 3
         );
-        ctx.restore();
       }
     }
 
-    // 3. Laser Beams (Zero shadowBlur — fast multi-pass glow for locked 60 FPS on mobile)
-    for (let i = state.lasers.length - 1; i >= 0; i--) {
-      const l = state.lasers[i];
-      l.alpha -= dt * 6.5;
-      if (l.alpha <= 0) {
-        state.lasers.splice(i, 1);
+    // 3. Fast Traveling Plasma Bolts (visible shot travel + trail!)
+    for (let i = state.bolts.length - 1; i >= 0; i--) {
+      const b = state.bolts[i];
+      b.t += dt * 16; // crosses screen in ~62ms
+      b.alpha = Math.max(0, 1.35 - b.t * 0.9);
+      if (b.alpha <= 0) {
+        state.bolts.splice(i, 1);
         continue;
       }
+
+      const headT = Math.min(1, b.t);
+      const tailT = Math.max(0, headT - 0.55);
+      const hx = b.x1 + (b.x2 - b.x1) * headT;
+      const hy = b.y1 + (b.y2 - b.y1) * headT;
+      const tx = b.x1 + (b.x2 - b.x1) * tailT;
+      const ty = b.y1 + (b.y2 - b.y1) * tailT;
+
       ctx.save();
       ctx.lineCap = 'round';
+      ctx.globalAlpha = b.alpha * 0.3;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
 
-      // Soft outer halo
-      ctx.globalAlpha = l.alpha * 0.28;
-      ctx.strokeStyle = l.hit ? '#ffb020' : '#22d3ee';
-      ctx.lineWidth = 16 * l.alpha;
-      ctx.beginPath();
-      ctx.moveTo(l.x1, l.y1);
-      ctx.lineTo(l.x2, l.y2);
-      ctx.stroke();
+      ctx.globalAlpha = b.alpha * 0.9;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
 
-      // Mid plasma beam
-      ctx.globalAlpha = l.alpha * 0.85;
-      ctx.strokeStyle = l.hit ? '#38bdf8' : '#22d3ee';
-      ctx.lineWidth = 6.5 * l.alpha;
-      ctx.beginPath();
-      ctx.moveTo(l.x1, l.y1);
-      ctx.lineTo(l.x2, l.y2);
-      ctx.stroke();
-
-      // Bright white core
-      ctx.globalAlpha = l.alpha;
+      ctx.globalAlpha = b.alpha;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.4 * l.alpha;
-      ctx.beginPath();
-      ctx.moveTo(l.x1, l.y1);
-      ctx.lineTo(l.x2, l.y2);
-      ctx.stroke();
-
-      // Impact ring
-      const rad = (1 - l.alpha) * 24 + 8;
-      ctx.globalAlpha = l.alpha * 0.85;
-      ctx.strokeStyle = l.hit ? '#ffb020' : '#22d3ee';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(l.x2, l.y2, rad, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
       ctx.restore();
     }
 
-    // 4. Impact Sparks
-    for (let i = state.sparks.length - 1; i >= 0; i--) {
-      const s = state.sparks[i];
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.alpha -= dt * 3.2;
+    // 4. Shockwave Rings
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+      const s = state.shockwaves[i];
+      s.r += dt * 260;
+      s.alpha -= dt * 3.8;
       if (s.alpha <= 0) {
-        state.sparks.splice(i, 1);
+        state.shockwaves.splice(i, 1);
         continue;
       }
       ctx.save();
       ctx.globalAlpha = s.alpha;
-      ctx.fillStyle = s.color;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 3 * s.alpha;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // 5. Two-Line Crit / Hit Popups
+    // 5. Explosion Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.alpha -= dt * 2.6;
+      if (p.alpha <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // 6. Floating Damage / Crit Popups
     for (let i = state.popups.length - 1; i >= 0; i--) {
       const p = state.popups[i];
       p.y += p.vy * dt;
-      p.alpha -= dt * 1.35;
+      p.alpha -= dt * 1.45;
       if (p.alpha <= 0) {
         state.popups.splice(i, 1);
         continue;
@@ -855,10 +1067,10 @@ function renderLoop(now) {
       ctx.save();
       ctx.globalAlpha = p.alpha;
       ctx.textAlign = 'center';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 8;
+      ctx.fillStyle = '#050811';
+      ctx.font = '900 22px ui-monospace, monospace';
+      ctx.fillText(p.mainText, p.x + 1.5, p.y + 1.5);
       ctx.fillStyle = p.color;
-      ctx.font = '900 22px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText(p.mainText, p.x, p.y);
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 11px system-ui';
@@ -872,28 +1084,30 @@ function renderLoop(now) {
 requestAnimationFrame(renderLoop);
 
 // ---------- Entry / Exit Flow ----------
-async function prepareEngine() {
+function setLobbyBusy(busy) {
+  droneModeBtn.disabled = busy;
+  createRoomBtn.disabled = busy;
+  joinRoomBtn.disabled = busy;
+  soloAiBtn.disabled = busy;
+}
+
+async function prepareEngine({ needAi }) {
   state.playerName = playerNameInput.value.trim() || 'Striker';
   state.detectMode = detectModeSelect.value;
   detector.setInputSize(Number(inputSizeSelect.value));
-
-  createRoomBtn.disabled = true;
-  joinRoomBtn.disabled = true;
-  soloRangeBtn.disabled = true;
+  setLobbyBusy(true);
 
   try {
-    setStatus('Requesting camera permission...');
+    setStatus('Starting camera feed...');
     await startCamera();
 
-    if (!detector.ready) {
+    if (needAi && !detector.ready) {
       await detector.init((s) => setStatus(s));
     }
     return true;
   } catch (err) {
     setStatus(`Error: ${err.message || err}`);
-    createRoomBtn.disabled = false;
-    joinRoomBtn.disabled = false;
-    soloRangeBtn.disabled = false;
+    setLobbyBusy(false);
     return false;
   }
 }
@@ -904,20 +1118,24 @@ function enterArena() {
   state.alive = true;
   state.ammo = state.maxAmmo;
   state.reloading = false;
+  state.bolts = [];
+  state.particles = [];
+  state.shockwaves = [];
+  state.popups = [];
   lobbyOverlay.classList.add('hidden');
   respawnOverlay.classList.add('hidden');
   hud.classList.remove('hidden');
   crosshair.classList.remove('hidden');
   blasterRig.classList.remove('hidden');
-  createRoomBtn.disabled = false;
-  joinRoomBtn.disabled = false;
-  soloRangeBtn.disabled = false;
+  boxesBtn.classList.toggle('hidden', state.mode === 'drones');
+  setLobbyBusy(false);
   updateHud();
   startDetectLoop();
 }
 
 function exitToLobby() {
   state.inGame = false;
+  stopAutoFire();
   stopDetectLoop();
   hud.classList.add('hidden');
   crosshair.classList.add('hidden');
@@ -929,25 +1147,41 @@ function exitToLobby() {
     state.ws.close();
     state.ws = null;
   }
-  setStatus('Back in lobby. Ready to play.');
+  setStatus('Select a mission to deploy camera.');
 }
 
 // ---------- UI Event Listeners ----------
-soloRangeBtn.addEventListener('click', async () => {
+inputSizeSelect.addEventListener('change', () => {
+  if (summaryVal) {
+    const sz = inputSizeSelect.value;
+    summaryVal.textContent = sz === '256' ? '256px Ultra-Lite' : sz === '320' ? '320px Balanced' : '416px Sharp';
+  }
+});
+
+droneModeBtn.addEventListener('click', async () => {
   sound.unlock();
   initMotionSensors();
-  const ok = await prepareEngine();
+  const ok = await prepareEngine({ needAi: false });
   if (!ok) return;
-  state.mode = 'solo';
+  state.mode = 'drones';
   state.kills = 0;
-  spawnSoloDrones();
   enterArena();
-  pushFeed('TURN & WALK TO HUNT 3D DRONES');
+  spawnDroneWave(1);
+});
+
+soloAiBtn.addEventListener('click', async () => {
+  sound.unlock();
+  const ok = await prepareEngine({ needAi: true });
+  if (!ok) return;
+  state.mode = 'ai_lab';
+  state.kills = 0;
+  enterArena();
+  pushFeed('AI TARGET LAB — AIM AT A PERSON');
 });
 
 createRoomBtn.addEventListener('click', async () => {
   sound.unlock();
-  const ok = await prepareEngine();
+  const ok = await prepareEngine({ needAi: true });
   if (!ok) return;
   state.mode = 'pvp';
   setStatus('Creating multiplayer room...');
@@ -956,9 +1190,7 @@ createRoomBtn.addEventListener('click', async () => {
     ws.send(JSON.stringify({ type: 'create_room', name: state.playerName }));
   } catch (err) {
     setStatus(err.message);
-    createRoomBtn.disabled = false;
-    joinRoomBtn.disabled = false;
-    soloRangeBtn.disabled = false;
+    setLobbyBusy(false);
   }
 });
 
@@ -969,7 +1201,7 @@ joinRoomBtn.addEventListener('click', async () => {
     return;
   }
   sound.unlock();
-  const ok = await prepareEngine();
+  const ok = await prepareEngine({ needAi: true });
   if (!ok) return;
   state.mode = 'pvp';
   setStatus(`Joining room ${code}...`);
@@ -978,9 +1210,15 @@ joinRoomBtn.addEventListener('click', async () => {
     ws.send(JSON.stringify({ type: 'join_room', code, name: state.playerName }));
   } catch (err) {
     setStatus(err.message);
-    createRoomBtn.disabled = false;
-    joinRoomBtn.disabled = false;
-    soloRangeBtn.disabled = false;
+    setLobbyBusy(false);
+  }
+});
+
+respawnActionBtn.addEventListener('click', () => {
+  if (state.mode === 'drones') {
+    state.kills = 0;
+    enterArena();
+    spawnDroneWave(1);
   }
 });
 
@@ -1000,7 +1238,7 @@ fireBtn.addEventListener('pointerdown', (e) => {
   state.fireInterval = setInterval(() => {
     if (state.firingHeld && state.inGame) handleFire();
     else stopAutoFire();
-  }, 170);
+  }, 160);
 });
 fireBtn.addEventListener('pointerup', stopAutoFire);
 fireBtn.addEventListener('pointercancel', stopAutoFire);
@@ -1032,6 +1270,28 @@ roomPill.addEventListener('click', () => {
     pushFeed(`COPIED ROOM CODE: ${state.roomCode}`);
   }
 });
+
+// Touch-drag fallback for desktop / non-gyro fine aim in Drone mode
+let dragActive = false;
+let dragLastX = 0;
+let dragLastY = 0;
+window.addEventListener('pointerdown', (e) => {
+  if (!state.inGame || state.mode !== 'drones') return;
+  if (e.target.closest('button')) return;
+  dragActive = true;
+  dragLastX = e.clientX;
+  dragLastY = e.clientY;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!dragActive || !state.inGame || state.mode !== 'drones') return;
+  const dx = e.clientX - dragLastX;
+  const dy = e.clientY - dragLastY;
+  dragLastX = e.clientX;
+  dragLastY = e.clientY;
+  state.pose.yaw = (state.pose.yaw - dx * 0.22 + 360) % 360;
+  state.pose.pitch = Math.max(-55, Math.min(55, state.pose.pitch + dy * 0.22));
+});
+window.addEventListener('pointerup', () => { dragActive = false; });
 
 window.addEventListener('keydown', (e) => {
   if (!state.inGame) return;

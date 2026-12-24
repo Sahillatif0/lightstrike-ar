@@ -3,76 +3,68 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#070b12" />
-  <title>LightStrike Lite — YOLO11n Camera Laser Tag</title>
+  <meta name="theme-color" content="#050811" />
+  <title>LightStrike Lite — AR Laser Tag</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <!-- Live Camera Feed -->
   <video id="camera" autoplay playsinline muted></video>
-  <!-- 2D Tactical Overlay: Target Brackets, Laser Beams, Drones, Crit Popups -->
+  <!-- 60 FPS 2D Canvas: Target Brackets, 3D Drones, Plasma Bolts, Explosions, Hit Popups -->
   <canvas id="fxCanvas"></canvas>
   <!-- Hit Damage Vignette -->
   <div id="damageFlash"></div>
 
-  <!-- First-Person Sci-Fi Energy Blaster (Zero-3D Lightweight Vector Rig) -->
+  <!-- Zero-Filter Lightweight First-Person Plasma Blaster -->
   <div id="blasterRig" class="hidden" aria-hidden="true">
     <div id="muzzleBloom"></div>
     <svg id="blasterSvg" viewBox="0 0 260 320" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="gunBody" x1="40" y1="30" x2="220" y2="280" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#334155"/>
-          <stop offset="45%" stop-color="#1e293b"/>
-          <stop offset="100%" stop-color="#090e17"/>
+        <linearGradient id="gBody" x1="40" y1="30" x2="220" y2="280" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#3b4c63"/>
+          <stop offset="48%" stop-color="#1b2638"/>
+          <stop offset="100%" stop-color="#090e18"/>
         </linearGradient>
-        <linearGradient id="gunTop" x1="55" y1="20" x2="180" y2="210" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#64748b"/>
-          <stop offset="55%" stop-color="#273449"/>
+        <linearGradient id="gTop" x1="55" y1="20" x2="180" y2="210" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#6b7f99"/>
+          <stop offset="55%" stop-color="#28374d"/>
           <stop offset="100%" stop-color="#0f172a"/>
         </linearGradient>
-        <linearGradient id="cyanGlow" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#a5f3fc"/>
-          <stop offset="50%" stop-color="#22d3ee"/>
+        <linearGradient id="gRail" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e0f2fe"/>
+          <stop offset="45%" stop-color="#22d3ee"/>
           <stop offset="100%" stop-color="#0284c7"/>
         </linearGradient>
-        <filter id="glowBlur" x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="4" result="b"/>
-          <feMerge>
-            <feMergeNode in="b"/>
-            <feMergeNode in="SourceGraphic"/>
-          </feMerge>
-        </filter>
       </defs>
-
-      <!-- Grip / Lower Receiver -->
-      <path d="M138 205 L210 218 L234 320 L152 320 Z" fill="#0b1120" stroke="#334155" stroke-width="2"/>
-      <!-- Main Lower Chassis -->
-      <path d="M44 58 L78 44 L218 192 L226 240 L156 266 L48 118 Z" fill="url(#gunBody)" stroke="#475569" stroke-width="2"/>
-      <!-- Upper Slide / Barrel Shroud -->
-      <path d="M48 48 L88 30 L216 164 L208 200 L154 214 L44 82 Z" fill="url(#gunTop)" stroke="#64748b" stroke-width="2"/>
-      <!-- Barrel Muzzle Tip -->
+      <!-- Grip -->
+      <path d="M138 205 L210 218 L236 320 L150 320 Z" fill="#0b1120" stroke="#334155" stroke-width="2"/>
+      <!-- Lower Receiver -->
+      <path d="M44 58 L78 44 L218 192 L226 240 L156 266 L48 118 Z" fill="url(#gBody)" stroke="#475569" stroke-width="2"/>
+      <!-- Upper Slide -->
+      <path d="M48 48 L88 30 L216 164 L208 200 L154 214 L44 82 Z" fill="url(#gTop)" stroke="#64748b" stroke-width="2"/>
+      <!-- Muzzle Tip -->
       <path d="M40 54 L66 36 L82 52 L54 72 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
-      <ellipse cx="52" cy="48" rx="9" ry="5" transform="rotate(-34 52 48)" fill="#a5f3fc" filter="url(#glowBlur)"/>
-
-      <!-- Top Picatinny / Cooling Notches -->
-      <path d="M98 52 L114 44 L126 57 L110 65 Z" fill="#0f172a"/>
-      <path d="M124 79 L140 71 L152 84 L136 92 Z" fill="#0f172a"/>
-      <path d="M150 106 L166 98 L178 111 L162 119 Z" fill="#0f172a"/>
-
-      <!-- Primary Glowing Cyan Energy Rail -->
-      <path d="M74 92 L84 86 L154 166 L142 174 Z" fill="url(#cyanGlow)" filter="url(#glowBlur)"/>
-      <!-- Secondary Side Energy Vents -->
-      <path d="M104 148 L112 142 L126 158 L118 164 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
-      <path d="M122 168 L130 162 L144 178 L136 184 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
-      <path d="M140 188 L148 182 L162 198 L154 204 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
-
-      <!-- Rear Sight & Glowing Status Core -->
+      <ellipse cx="52" cy="48" rx="13" ry="8" transform="rotate(-34 52 48)" fill="rgba(34,211,238,0.28)"/>
+      <ellipse cx="52" cy="48" rx="7" ry="4" transform="rotate(-34 52 48)" fill="#cffafe"/>
+      <!-- Cooling Notches -->
+      <path d="M98 52 L114 44 L126 57 L110 65 Z" fill="#0b1120"/>
+      <path d="M124 79 L140 71 L152 84 L136 92 Z" fill="#0b1120"/>
+      <path d="M150 106 L166 98 L178 111 L162 119 Z" fill="#0b1120"/>
+      <!-- Primary Glowing Cyan Rail (layered halo, zero blur filter) -->
+      <path d="M70 94 L86 82 L158 164 L140 178 Z" fill="rgba(34,211,238,0.22)"/>
+      <path d="M75 92 L84 86 L154 166 L142 174 Z" fill="url(#gRail)"/>
+      <!-- Side Vents -->
+      <path d="M104 148 L112 142 L126 158 L118 164 Z" fill="#22d3ee"/>
+      <path d="M122 168 L130 162 L144 178 L136 184 Z" fill="#22d3ee"/>
+      <path d="M140 188 L148 182 L162 198 L154 204 Z" fill="#22d3ee"/>
+      <!-- Rear Sight + Core LED -->
       <path d="M168 176 L204 168 L214 196 L176 208 Z" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
-      <circle cx="192" cy="188" r="5" fill="#22d3ee" filter="url(#glowBlur)"/>
+      <circle cx="192" cy="188" r="9" fill="rgba(34,211,238,0.25)"/>
+      <circle cx="192" cy="188" r="4.5" fill="#67e8f9"/>
     </svg>
   </div>
 
-  <!-- Center Holographic Crosshair -->
+  <!-- Center Precision Crosshair + Hitmarker -->
   <div id="crosshair" class="hidden">
     <div class="ring-outer"></div>
     <div class="ring-inner"></div>
@@ -80,6 +72,9 @@
     <span class="tick tick-b"></span>
     <span class="tick tick-l"></span>
     <span class="tick tick-r"></span>
+    <div id="hitMarker" class="hit-marker">
+      <span></span><span></span><span></span><span></span>
+    </div>
     <div class="dot"></div>
   </div>
   <div id="lockLabel">TARGET LOCKED</div>
@@ -107,13 +102,13 @@
         </div>
       </div>
 
-      <!-- Top-Center: Room Pill + Kill Counter -->
+      <!-- Top-Center: Mode/Room Pill + Kill Counter -->
       <div class="hud-center">
-        <button id="roomPill" class="room-pill" title="Tap to copy room code">SOLO RANGE</button>
+        <button id="roomPill" class="room-pill" title="Tap to copy room code">WAVE 1</button>
         <div id="scorePill" class="kills-readout"><strong>0</strong> KILLS</div>
       </div>
 
-      <!-- Top-Right: Circular Icon Controls + Latency Pill -->
+      <!-- Top-Right: Circular Icon Controls + FPS/AI Badge -->
       <div class="hud-right">
         <div class="icon-row">
           <button id="flipCamBtn" class="circle-btn" title="Switch Camera" aria-label="Switch Camera">
@@ -146,7 +141,7 @@
         </div>
         <div class="right-meta">
           <button id="boxesBtn" class="meta-badge" title="Toggle Target Brackets">AR BOX</button>
-          <div id="perfPill" class="meta-badge">--ms</div>
+          <div id="perfPill" class="meta-badge">60 FPS</div>
         </div>
       </div>
     </div>
@@ -178,61 +173,147 @@
     </div>
   </div>
 
-  <!-- Respawn Screen -->
+  <!-- Respawn / Game Over Overlay -->
   <div id="respawnOverlay" class="overlay hidden">
-    <div class="card">
-      <h2>ELIMINATED</h2>
-      <p id="respawnMsg" class="subtitle">Respawning in 3 seconds...</p>
+    <div class="respawn-card">
+      <div class="respawn-tag">SYSTEM CRITICAL</div>
+      <h2 id="respawnTitle">ELIMINATED</h2>
+      <p id="respawnMsg" class="respawn-sub">Respawning in 3 seconds...</p>
+      <button id="respawnActionBtn" class="btn-hero hidden">PLAY AGAIN</button>
     </div>
   </div>
 
-  <!-- Lobby / Setup Overlay -->
-  <div id="lobbyOverlay" class="overlay">
-    <div class="card">
-      <div class="brand">
-        <h1>LIGHTSTRIKE LITE</h1>
-        <span class="badge">YOLO11n • NO ARKIT</span>
-      </div>
-      <p class="subtitle">
-        Point your phone camera at friends and shoot — no ARCore, no ARKit, no markers to wear.
-      </p>
-
-      <div class="field">
-        <label for="playerName">Your Callsign</label>
-        <input id="playerName" type="text" maxlength="16" placeholder="e.g. Ghost" value="Striker" />
-      </div>
-
-      <div class="row-2">
-        <div class="field">
-          <label for="inputSizeSelect">AI Resolution</label>
-          <select id="inputSizeSelect">
-            <option value="256">256px (Ultra-Lite 2GB)</option>
-            <option value="320" selected>320px (Balanced)</option>
-            <option value="416">416px (Sharp)</option>
-          </select>
+  <!-- Flagship Mobile Game Lobby / First Interface -->
+  <div id="lobbyOverlay" class="overlay lobby-bg">
+    <div class="lobby-grid" aria-hidden="true"></div>
+    <div class="lobby-shell">
+      <!-- Top Hero Header -->
+      <header class="lobby-hero">
+        <div class="hero-emblem">
+          <svg viewBox="0 0 40 40" fill="none">
+            <polygon points="20,2 37,11 37,29 20,38 3,29 3,11" stroke="#22d3ee" stroke-width="2" fill="rgba(34,211,238,0.1)"/>
+            <circle cx="20" cy="20" r="7" stroke="#22d3ee" stroke-width="2"/>
+            <circle cx="20" cy="20" r="2.5" fill="#ffb020"/>
+            <line x1="20" y1="6" x2="20" y2="12" stroke="#22d3ee" stroke-width="2"/>
+            <line x1="20" y1="28" x2="20" y2="34" stroke="#22d3ee" stroke-width="2"/>
+            <line x1="6" y1="20" x2="12" y2="20" stroke="#22d3ee" stroke-width="2"/>
+            <line x1="28" y1="20" x2="34" y2="20" stroke="#22d3ee" stroke-width="2"/>
+          </svg>
         </div>
-        <div class="field">
-          <label for="detectModeSelect">AI Scan Mode</label>
-          <select id="detectModeSelect">
-            <option value="live" selected>Live Lock (4 FPS)</option>
-            <option value="trigger">On-Fire Only (Min RAM)</option>
-          </select>
+        <div class="hero-title-wrap">
+          <div class="hero-kicker">AR CAMERA LASER TAG • ZERO ARKIT</div>
+          <h1>LIGHTSTRIKE <span>LITE</span></h1>
         </div>
+      </header>
+
+      <!-- Callsign Strip -->
+      <div class="callsign-bar">
+        <span class="callsign-label">CALLSIGN</span>
+        <input id="playerName" type="text" maxlength="14" placeholder="STRIKER" value="Striker" />
+        <span class="engine-chip">YOLO11n</span>
       </div>
 
-      <div class="row-2" style="margin-top: 6px;">
-        <button id="createRoomBtn" class="btn btn-primary">Create PvP Room</button>
-        <button id="soloRangeBtn" class="btn btn-secondary">Solo Test / Drones</button>
+      <!-- Mode Cards -->
+      <section class="mode-stack">
+        <!-- Mode 1: Solo 360° AR Drone Invasion (Zero AI lag, instant 60 FPS!) -->
+        <button id="droneModeBtn" class="mode-card featured">
+          <div class="mode-icon cyan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+              <path d="M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/>
+            </svg>
+          </div>
+          <div class="mode-info">
+            <div class="mode-title-row">
+              <strong>DRONE INVASION</strong>
+              <span class="tag-pill green">60 FPS • INSTANT</span>
+            </div>
+            <span>360° AR drones around your room — turn &amp; shoot waves</span>
+          </div>
+          <span class="mode-arrow">›</span>
+        </button>
+
+        <!-- Mode 2: Live PvP vs Friends (YOLO11n Person Detection) -->
+        <div class="mode-card pvp-panel">
+          <div class="pvp-head">
+            <div class="mode-icon amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </div>
+            <div class="mode-info">
+              <div class="mode-title-row">
+                <strong>PVP ARENA (FRIENDS)</strong>
+                <span class="tag-pill amber">YOLO11n AI</span>
+              </div>
+              <span>Point at real friends &amp; tag them — no wearables</span>
+            </div>
+          </div>
+
+          <div class="pvp-actions">
+            <button id="createRoomBtn" class="btn-hero">CREATE ROOM</button>
+            <div class="join-group">
+              <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE" />
+              <button id="joinRoomBtn" class="btn-join">JOIN</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode 3: Solo AI Target Practice -->
+        <button id="soloAiBtn" class="mode-card compact">
+          <div class="mode-icon red">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="4"/>
+              <line x1="12" y1="1" x2="12" y2="5"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+            </svg>
+          </div>
+          <div class="mode-info">
+            <div class="mode-title-row">
+              <strong>AI PERSON TARGET LAB</strong>
+              <span class="tag-pill">HEADSHOT TEST</span>
+            </div>
+            <span>Test YOLO11n live person lock &amp; headshots solo</span>
+          </div>
+          <span class="mode-arrow">›</span>
+        </button>
+      </section>
+
+      <!-- Collapsible Lite Settings -->
+      <details class="settings-drawer">
+        <summary>
+          <span>PERFORMANCE &amp; AI SETTINGS</span>
+          <span class="summary-val">256px Ultra-Lite</span>
+        </summary>
+        <div class="settings-body">
+          <div class="field">
+            <label for="inputSizeSelect">YOLO11n Resolution</label>
+            <select id="inputSizeSelect">
+              <option value="256" selected>256px (Ultra-Lite • Best for 2-3GB)</option>
+              <option value="320">320px (Balanced)</option>
+              <option value="416">416px (Sharp • Higher CPU)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="detectModeSelect">AI Scan Strategy</label>
+            <select id="detectModeSelect">
+              <option value="live" selected>Live Target Lock (3 FPS)</option>
+              <option value="trigger">On-Fire Only (Lowest RAM)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+
+      <!-- Status Bar -->
+      <div id="statusBox" class="status-bar">
+        <span class="status-dot"></span>
+        <span id="statusText">Select a mission to deploy camera.</span>
       </div>
-
-      <div class="divider">or join a friend's room</div>
-
-      <div class="row-2">
-        <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE (e.g. K7QX)" style="text-transform:uppercase; font-weight:800; letter-spacing:0.12em;" />
-        <button id="joinRoomBtn" class="btn btn-secondary">Join Room</button>
-      </div>
-
-      <div id="statusBox" class="status-box">Ready. Tap a mode to start camera &amp; load YOLO11n.</div>
     </div>
   </div>
 
