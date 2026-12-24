@@ -77,4 +77,46 @@ export function zoneColorDistance(rgbA, rgbB) {
   return Math.min(1, dHsv * 0.72 + dRgb * 0.28);
 }
 
+export const DEFAULT_ZONE_WEIGHTS = {
+  head: 0.28,
+  shirt: 0.36,
+  pants: 0.36,
+};
+
+/**
+ * Computes weighted multi-zone visual distance between two player signatures:
+ * signature = { head: [r,g,b], shirt: [r,g,b], pants: [r,g,b], aspectRatio?: number }
+ * Returns { score: 0..1 (lower = better match), zones: { head, shirt, pants } }
+ */
+export function computeMultiZoneDistance(sigA, sigB, weights = DEFAULT_ZONE_WEIGHTS) {
+  if (!sigA || !sigB) {
+    return { score: 0.85, zones: { head: 0.85, shirt: 0.85, pants: 0.85 } };
+  }
+
+  let totalW = 0;
+  let weightedSum = 0;
+  const zones = { head: null, shirt: null, pants: null };
+
+  for (const key of ['head', 'shirt', 'pants']) {
+    if (Array.isArray(sigA[key]) && Array.isArray(sigB[key])) {
+      const d = zoneColorDistance(sigA[key], sigB[key]);
+      const w = weights[key] ?? 0.33;
+      zones[key] = d;
+      weightedSum += d * w;
+      totalW += w;
+    }
+  }
+
+  let score = totalW > 0 ? weightedSum / totalW : 0.85;
+
+  // Mild aspect-ratio nudge if both signatures include proportions
+  if (typeof sigA.aspectRatio === 'number' && typeof sigB.aspectRatio === 'number') {
+    const ratioDiff = Math.min(1, Math.abs(sigA.aspectRatio - sigB.aspectRatio) / 0.6);
+    score = Math.min(1, score * 0.94 + ratioDiff * 0.06);
+  }
+
+  return { score, zones };
+}
+
+
 
