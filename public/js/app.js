@@ -696,6 +696,8 @@ async function handleFire() {
         isHeadshot: hitPerson.isHeadshot,
         confidence: hitPerson.score,
         targetRgb: hitPerson.torsoRgb,
+        signature: hitPerson.signature || null,
+        shooterHeading: compass.headingDeg,
       }));
     } else {
       const dmg = hitPerson.isHeadshot ? 50 : 25;
