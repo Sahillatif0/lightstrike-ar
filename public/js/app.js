@@ -3,6 +3,7 @@ import { sound } from './sound.js';
 import { sampleCalibrationSignature, rgbToCss, formatMatchReason } from './multizone.js';
 import { CompassTracker } from './compass.js';
 import { matchTargetPlayer } from '/shared/color-math.js';
+import { rankPlayers } from '/shared/leaderboard.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -55,6 +56,13 @@ const ammoPipsEl = document.getElementById('ammoPips');
 
 const fireBtn = document.getElementById('fireBtn');
 const reloadBtn = document.getElementById('reloadBtn');
+const leaderboardBtn = document.getElementById('leaderboardBtn');
+const leaderboardOverlay = document.getElementById('leaderboardOverlay');
+const lbRoomTitle = document.getElementById('lbRoomTitle');
+const lbRows = document.getElementById('lbRows');
+const lbCloseBtn = document.getElementById('lbCloseBtn');
+const lbResumeBtn = document.getElementById('lbResumeBtn');
+const lbResetBtn = document.getElementById('lbResetBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
@@ -282,6 +290,9 @@ function updateHud() {
   if (state.mode === 'pvp' && state.roomCode) {
     roomPill.textContent = `ROOM ${state.roomCode} • ${state.roomPlayers.length}P`;
     renderPvpRoster();
+    if (!leaderboardOverlay.classList.contains('hidden')) {
+      renderLeaderboard();
+    }
   } else if (state.mode === 'drones') {
     roomPill.textContent = `WAVE ${state.wave} • AR`;
     pvpRoster.classList.add('hidden');
@@ -322,6 +333,71 @@ function renderPvpRoster() {
     row.append(swatches, nameSpan, hpSpan);
     pvpRoster.appendChild(row);
   }
+}
+
+function renderLeaderboard() {
+  lbRoomTitle.textContent = state.roomCode ? `ROOM ${state.roomCode} (${state.roomPlayers.length}P)` : 'ROOM LEADERBOARD';
+  const ranked = rankPlayers(state.roomPlayers);
+  lbRows.innerHTML = '';
+
+  for (const p of ranked) {
+    const isMe = p.id === state.playerId;
+    const row = document.createElement('div');
+    row.className = `lb-row${isMe ? ' me' : ''}`;
+
+    const rankEl = document.createElement('span');
+    rankEl.className = `lb-rank${p.rank <= 3 ? ` r${p.rank}` : ''}`;
+    rankEl.textContent = String(p.rank);
+
+    const playerEl = document.createElement('div');
+    playerEl.className = 'lb-player';
+
+    const swatches = document.createElement('div');
+    swatches.className = 'roster-swatches';
+    const sig = p.signature || (p.shirtRgb ? { shirt: p.shirtRgb } : null);
+    for (const key of ['head', 'shirt', 'pants']) {
+      const dot = document.createElement('i');
+      dot.style.background = rgbToCss(sig?.[key]);
+      swatches.appendChild(dot);
+    }
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'lb-player-name';
+    nameEl.textContent = p.name.toUpperCase();
+    playerEl.append(swatches, nameEl);
+
+    if (isMe) {
+      const youTag = document.createElement('span');
+      youTag.className = 'lb-you';
+      youTag.textContent = 'YOU';
+      playerEl.appendChild(youTag);
+    }
+
+    const kEl = document.createElement('span');
+    kEl.textContent = String(p.kills);
+    const dEl = document.createElement('span');
+    dEl.textContent = String(p.deaths);
+    const hsEl = document.createElement('span');
+    hsEl.className = 'lb-hs';
+    hsEl.textContent = String(p.headshots);
+    const ptsEl = document.createElement('span');
+    ptsEl.className = 'lb-pts';
+    ptsEl.textContent = String(p.score);
+
+    row.append(rankEl, playerEl, kEl, dEl, hsEl, ptsEl);
+    lbRows.appendChild(row);
+  }
+}
+
+function openLeaderboard() {
+  if (!state.inGame || state.mode !== 'pvp') return;
+  stopAutoFire();
+  renderLeaderboard();
+  leaderboardOverlay.classList.remove('hidden');
+}
+
+function closeLeaderboard() {
+  leaderboardOverlay.classList.add('hidden');
 }
 
 function getMuzzleScreenPos() {
@@ -1225,6 +1301,8 @@ function enterArena() {
   crosshair.classList.remove('hidden');
   blasterRig.classList.remove('hidden');
   boxesBtn.classList.toggle('hidden', state.mode === 'drones');
+  leaderboardBtn.classList.toggle('hidden', state.mode !== 'pvp');
+  leaderboardOverlay.classList.add('hidden');
   setLobbyBusy(false);
   updateHud();
   if (state.mode === 'pvp') {
@@ -1242,6 +1320,8 @@ function exitToLobby() {
   crosshair.classList.add('hidden');
   blasterRig.classList.add('hidden');
   pvpRoster.classList.add('hidden');
+  leaderboardBtn.classList.add('hidden');
+  leaderboardOverlay.classList.add('hidden');
   lockLabel.classList.remove('show');
   respawnOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
@@ -1428,6 +1508,18 @@ muteBtn.addEventListener('click', () => {
 
 exitBtn.addEventListener('click', exitToLobby);
 
+leaderboardBtn.addEventListener('click', openLeaderboard);
+scorePill.addEventListener('click', () => {
+  if (state.mode === 'pvp') openLeaderboard();
+});
+lbCloseBtn.addEventListener('click', closeLeaderboard);
+lbResumeBtn.addEventListener('click', closeLeaderboard);
+lbResetBtn.addEventListener('click', () => {
+  if (state.ws && state.ws.readyState === 1) {
+    state.ws.send(JSON.stringify({ type: 'reset_match' }));
+  }
+});
+
 roomPill.addEventListener('click', () => {
   if (state.roomCode && navigator.clipboard) {
     navigator.clipboard.writeText(state.roomCode).catch(() => {});
@@ -1459,6 +1551,16 @@ window.addEventListener('pointerup', () => { dragActive = false; });
 
 window.addEventListener('keydown', (e) => {
   if (!state.inGame) return;
+  if (e.code === 'Tab' && state.mode === 'pvp') {
+    e.preventDefault();
+    if (leaderboardOverlay.classList.contains('hidden')) openLeaderboard();
+    else closeLeaderboard();
+    return;
+  }
+  if (e.code === 'Escape' && !leaderboardOverlay.classList.contains('hidden')) {
+    closeLeaderboard();
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); handleFire(); }
   if (e.code === 'KeyR') reloadAmmo();
 });

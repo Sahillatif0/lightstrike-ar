@@ -114,6 +114,16 @@
       <!-- Top-Right: Circular Icon Controls + FPS/AI Badge -->
       <div class="hud-right">
         <div class="icon-row">
+          <button id="leaderboardBtn" class="circle-btn hidden" title="Room Leaderboard" aria-label="Room Leaderboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+              <path d="M4 22h16"/>
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+            </svg>
+          </button>
           <button id="flipCamBtn" class="circle-btn" title="Switch Camera" aria-label="Switch Camera">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -183,6 +193,32 @@
       <h2 id="respawnTitle">ELIMINATED</h2>
       <p id="respawnMsg" class="respawn-sub">Respawning in 3 seconds...</p>
       <button id="respawnActionBtn" class="btn-hero hidden">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- In-Room Live Leaderboard Modal -->
+  <div id="leaderboardOverlay" class="overlay lb-backdrop hidden">
+    <div class="lb-card">
+      <div class="lb-head">
+        <div>
+          <div class="lb-kicker">LIVE MATCH STANDINGS</div>
+          <h2 id="lbRoomTitle">ROOM LEADERBOARD</h2>
+        </div>
+        <button id="lbCloseBtn" class="circle-btn" title="Close Leaderboard" aria-label="Close">✕</button>
+      </div>
+      <div class="lb-cols">
+        <span>#</span>
+        <span>PLAYER</span>
+        <span>K</span>
+        <span>D</span>
+        <span>HS</span>
+        <span>PTS</span>
+      </div>
+      <div id="lbRows" class="lb-rows"></div>
+      <div class="lb-footer">
+        <button id="lbResetBtn" class="btn-join" type="button">RESET MATCH</button>
+        <button id="lbResumeBtn" class="btn-hero" type="button">BACK TO ARENA</button>
+      </div>
     </div>
   </div>
 

@@ -351,6 +351,132 @@ html, body {
 }
 .roster-hp.low { color: var(--red); }
 
+/* In-Room Leaderboard Modal */
+.lb-backdrop {
+  background: rgba(5, 8, 17, 0.78);
+  z-index: 24;
+}
+
+.lb-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--panel-solid);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lb-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+
+.lb-head h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.lb-cols,
+.lb-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 32px 32px 32px 46px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.lb-cols {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-align: center;
+}
+.lb-cols span:nth-child(2) { text-align: left; }
+
+.lb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.lb-row {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  padding: 9px 8px;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+.lb-row.me {
+  border-color: rgba(34, 211, 238, 0.65);
+  background: rgba(8, 47, 73, 0.55);
+}
+
+.lb-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+}
+.lb-rank.r1 { background: rgba(255, 176, 32, 0.25); color: var(--amber); }
+.lb-rank.r2 { background: rgba(226, 232, 240, 0.22); color: #e2e8f0; }
+.lb-rank.r3 { background: rgba(217, 119, 6, 0.25); color: #fb923c; }
+
+.lb-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.lb-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+}
+.lb-you {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.2);
+  color: var(--cyan);
+}
+.lb-pts { color: var(--cyan); }
+.lb-hs { color: var(--amber); }
+
+.lb-footer {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.lb-footer .btn-join { padding: 11px 10px; }
+
 /* Precision Holographic Crosshair + COD-style Hitmarker */
 #crosshair {
   position: fixed;
