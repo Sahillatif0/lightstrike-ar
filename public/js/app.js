@@ -732,7 +732,15 @@ function startDetectLoop() {
       crosshair.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
       lockLabel.classList.toggle('show', Boolean(hit));
       lockLabel.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
-      lockLabel.textContent = hit?.isHeadshot ? 'HEADSHOT LOCK' : 'TARGET LOCKED';
+      if (hit) {
+        let lockName = '';
+        if (state.mode === 'pvp') {
+          const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId && p.alive);
+          const pred = matchTargetPlayer(hit.signature, compass.headingDeg, enemies);
+          if (pred.target) lockName = `${pred.target.name.toUpperCase()} • `;
+        }
+        lockLabel.textContent = hit.isHeadshot ? `${lockName}HEADSHOT LOCK` : `${lockName}TARGET LOCKED`;
+      }
     }
     detectTimer = setTimeout(tick, 280);
   };
@@ -812,14 +820,30 @@ function renderLoop(now) {
         ctx.moveTo(sb.sx2 - corner, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2 - corner);
         ctx.stroke();
 
-        const tag = `LOCKED ${Math.round(b.score * 100)}%`;
+        let tag = `LOCKED ${Math.round(b.score * 100)}%`;
+        if (state.mode === 'pvp') {
+          const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId && p.alive);
+          const pred = matchTargetPlayer(b.signature, compass.headingDeg, enemies);
+          if (pred.target) {
+            tag = `${pred.target.name.toUpperCase()} ${Math.round(pred.confidence * 100)}%`;
+          }
+        }
         const tagY = Math.max(4, sb.sy1 - 24);
-        ctx.fillStyle = 'rgba(9, 14, 24, 0.86)';
-        ctx.fillRect(sb.sx1, tagY, 84, 18);
+        const tagW = Math.max(88, tag.length * 6.8 + 26);
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.88)';
+        ctx.fillRect(sb.sx1, tagY, tagW, 18);
+        // 3 mini live zone swatches inside the target tag
+        if (b.signature) {
+          const zones = [b.signature.head, b.signature.shirt, b.signature.pants];
+          for (let z = 0; z < 3; z++) {
+            ctx.fillStyle = rgbToCss(zones[z]);
+            ctx.fillRect(sb.sx1 + 4 + z * 5, tagY + 4, 4, 10);
+          }
+        }
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '700 10px ui-monospace, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(tag, sb.sx1 + 6, tagY + 12);
+        ctx.fillText(tag, sb.sx1 + 22, tagY + 12);
       }
     }
 
