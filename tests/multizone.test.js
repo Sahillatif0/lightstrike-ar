@@ -46,3 +46,82 @@ test('zoneColorDistance cleanly separates black vs white achromatic clothing', (
   assert.ok(zoneColorDistance(black, darkCharcoal) < 0.12);
   assert.ok(zoneColorDistance(black, white) > 0.55);
 });
+
+test('matchTargetPlayer distinguishes two players wearing the exact same shirt using pants and head zones', () => {
+  const sameBlackShirt = [24, 24, 28];
+
+  const alex = {
+    id: 'p2',
+    name: 'Alex',
+    signature: {
+      head: [165, 120, 75],   // lighter hair/cap
+      shirt: sameBlackShirt,
+      pants: [205, 185, 140], // khaki pants
+      aspectRatio: 0.44,
+    },
+    headingDeg: 90,
+  };
+
+  const sam = {
+    id: 'p3',
+    name: 'Sam',
+    signature: {
+      head: [28, 26, 25],     // dark hair
+      shirt: sameBlackShirt,
+      pants: [35, 65, 130],   // blue jeans
+      aspectRatio: 0.46,
+    },
+    headingDeg: 90,
+  };
+
+  // Shot hits Sam (same black shirt, slightly shadowed, blue jeans + dark hair)
+  const shotAtSam = {
+    head: [32, 30, 30],
+    shirt: [30, 30, 34],
+    pants: [42, 74, 142],
+    aspectRatio: 0.45,
+  };
+
+  const res = matchTargetPlayer(shotAtSam, 0, [alex, sam]);
+  assert.equal(res.target.id, 'p3');
+  assert.equal(res.reason, 'pants+head');
+  assert.ok(res.confidence > 0.65);
+});
+
+test('matchTargetPlayer uses opposite-facing compass tie-breaker when two players wear identical full outfits', () => {
+  const identicalOutfit = {
+    head: [30, 28, 28],
+    shirt: [25, 25, 28],
+    pants: [40, 60, 110],
+    aspectRatio: 0.45,
+  };
+
+  const alexFacingShooter = {
+    id: 'p2',
+    name: 'Alex',
+    signature: identicalOutfit,
+    headingDeg: 185, // Facing South toward shooter who aims North (0 deg)
+  };
+
+  const samFacingSideways = {
+    id: 'p3',
+    name: 'Sam',
+    signature: identicalOutfit,
+    headingDeg: 85, // Facing East
+  };
+
+  const res = matchTargetPlayer(identicalOutfit, 2, [samFacingSideways, alexFacingShooter]);
+  assert.equal(res.target.id, 'p2');
+  assert.equal(res.reason, 'compass-tiebreak');
+  assert.ok(oppositeHeadingPenalty(0, 180) < 0.01);
+  assert.equal(angularDiffDeg(355, 5), 10);
+});
+
+test('matchTargetPlayer short-circuits to 1v1 when only one opponent is alive', () => {
+  const onlyEnemy = { id: 'p2', name: 'Alex', signature: null, headingDeg: null };
+  const res = matchTargetPlayer(null, null, [onlyEnemy]);
+  assert.equal(res.target.id, 'p2');
+  assert.equal(res.confidence, 1);
+  assert.equal(res.reason, '1v1');
+});
+
