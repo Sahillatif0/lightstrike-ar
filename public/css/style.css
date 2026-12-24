@@ -293,6 +293,63 @@ html, body {
 }
 .feed-item.headshot { border-left-color: var(--amber); color: #fde68a; }
 .feed-item.danger { border-left-color: var(--red); color: #fecdd3; }
+.feed-item .feed-method {
+  display: inline-block;
+  margin-left: 6px;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.16);
+  color: var(--cyan);
+}
+
+/* In-Game PvP Roster Strip (top-right below icon controls) */
+.pvp-roster {
+  position: fixed;
+  top: max(92px, calc(env(safe-area-inset-top) + 84px));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(9, 14, 24, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.roster-row.dead {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.roster-swatches {
+  display: flex;
+  gap: 2px;
+}
+.roster-swatches i {
+  display: inline-block;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.roster-hp {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  color: var(--emerald);
+}
+.roster-hp.low { color: var(--red); }
 
 /* Precision Holographic Crosshair + COD-style Hitmarker */
 #crosshair {
