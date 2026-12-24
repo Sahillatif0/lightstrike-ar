@@ -12,6 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const SHARED_DIR = path.join(__dirname, 'shared');
 const ORT_DIR = path.join(__dirname, 'node_modules', 'onnxruntime-web', 'dist');
 const CERT_DIR = path.join(__dirname, '.certs');
 
@@ -89,6 +90,9 @@ function serveStatic(req, res) {
   if (urlPath.startsWith('/ort/')) {
     const rel = path.normalize(urlPath.slice('/ort/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
     filePath = path.join(ORT_DIR, rel);
+  } else if (urlPath.startsWith('/shared/')) {
+    const rel = path.normalize(urlPath.slice('/shared/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
+    filePath = path.join(SHARED_DIR, rel);
   } else {
     const clean = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
     const rel = path.normalize(clean).replace(/^(\.\.(\/|\\|$))+/, '');
