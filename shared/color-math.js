@@ -52,3 +52,29 @@ export function hsvDistance(hsvA, hsvB) {
   return Math.min(1, hNorm * hWeight + sDiff * sWeight + vDiff * vWeight);
 }
 
+/**
+ * Normalized Euclidean RGB distance in [0..1].
+ */
+export function rgbDistance(rgbA, rgbB) {
+  if (!Array.isArray(rgbA) || !Array.isArray(rgbB)) return 1;
+  const dr = (rgbA[0] - rgbB[0]) / 255;
+  const dg = (rgbA[1] - rgbB[1]) / 255;
+  const db = (rgbA[2] - rgbB[2]) / 255;
+  return Math.min(1, Math.sqrt((dr * dr + dg * dg + db * db) / 3));
+}
+
+/**
+ * Hybrid HSV + RGB zone color distance in [0..1].
+ * Preserves color accuracy under indoor lighting shifts while cleanly
+ * separating achromatic outfits (black vs gray vs white).
+ */
+export function zoneColorDistance(rgbA, rgbB) {
+  if (!Array.isArray(rgbA) || !Array.isArray(rgbB)) return 0.75;
+  const hsvA = rgbToHsv(rgbA[0], rgbA[1], rgbA[2]);
+  const hsvB = rgbToHsv(rgbB[0], rgbB[1], rgbB[2]);
+  const dHsv = hsvDistance(hsvA, hsvB);
+  const dRgb = rgbDistance(rgbA, rgbB);
+  return Math.min(1, dHsv * 0.72 + dRgb * 0.28);
+}
+
+
