@@ -76,3 +76,48 @@ export function sampleZoneColor(rgba, imgW, imgH, rect, band) {
   ];
 }
 
+let calibCanvas = null;
+let calibCtx = null;
+
+/**
+ * Captures a 3-zone signature (head, shirt, pants) from the center silhouette
+ * guide box of a live <video> element during 1-tap lobby calibration.
+ */
+export function sampleCalibrationSignature(videoEl) {
+  if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
+    return null;
+  }
+  const w = 160;
+  const h = 160;
+  if (!calibCanvas) {
+    calibCanvas = document.createElement('canvas');
+    calibCanvas.width = w;
+    calibCanvas.height = h;
+    calibCtx = calibCanvas.getContext('2d', { willReadFrequently: true });
+  }
+
+  calibCtx.drawImage(videoEl, 0, 0, w, h);
+  const rgba = calibCtx.getImageData(0, 0, w, h).data;
+
+  // Guide silhouette occupies center 46% width, 10%..94% height
+  const rect = {
+    x1: w * 0.27,
+    x2: w * 0.73,
+    y1: h * 0.10,
+    y2: h * 0.94,
+  };
+
+  const head = sampleZoneColor(rgba, w, h, rect, ZONE_BANDS.head);
+  const shirt = sampleZoneColor(rgba, w, h, rect, ZONE_BANDS.shirt);
+  const pants = sampleZoneColor(rgba, w, h, rect, ZONE_BANDS.pants);
+
+  if (!head && !shirt && !pants) return null;
+  return {
+    head,
+    shirt,
+    pants,
+    aspectRatio: Number(((rect.x2 - rect.x1) / (rect.y2 - rect.y1)).toFixed(2)),
+  };
+}
+
+
