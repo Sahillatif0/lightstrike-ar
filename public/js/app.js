@@ -6,6 +6,7 @@ const videoEl = document.getElementById('camera');
 const canvas = document.getElementById('fxCanvas');
 const ctx = canvas.getContext('2d');
 const damageFlash = document.getElementById('damageFlash');
+const blasterRig = document.getElementById('blasterRig');
 const crosshair = document.getElementById('crosshair');
 const lockLabel = document.getElementById('lockLabel');
 const killFeed = document.getElementById('killFeed');
@@ -27,18 +28,38 @@ const soloRangeBtn = document.getElementById('soloRangeBtn');
 
 const playerLabel = document.getElementById('playerLabel');
 const hpText = document.getElementById('hpText');
-const hpFill = document.getElementById('hpFill');
+const hpSegmentsEl = document.getElementById('hpSegments');
 const roomPill = document.getElementById('roomPill');
 const scorePill = document.getElementById('scorePill');
 const perfPill = document.getElementById('perfPill');
 const ammoNum = document.getElementById('ammoNum');
+const ammoPipsEl = document.getElementById('ammoPips');
 
 const fireBtn = document.getElementById('fireBtn');
 const reloadBtn = document.getElementById('reloadBtn');
 const flipCamBtn = document.getElementById('flipCamBtn');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
+const soundOnIcon = document.getElementById('soundOnIcon');
+const soundOffIcon = document.getElementById('soundOffIcon');
 const exitBtn = document.getElementById('exitBtn');
+
+// ---------- Build Segmented HP & Ammo Pips Once ----------
+const hpSegNodes = [];
+for (let i = 0; i < 10; i++) {
+  const seg = document.createElement('div');
+  seg.className = 'hp-seg on';
+  hpSegmentsEl.appendChild(seg);
+  hpSegNodes.push(seg);
+}
+
+const ammoPipNodes = [];
+for (let i = 0; i < 12; i++) {
+  const pip = document.createElement('div');
+  pip.className = 'ammo-pip on';
+  ammoPipsEl.appendChild(pip);
+  ammoPipNodes.push(pip);
+}
 
 // ---------- App State ----------
 const detector = new YoloPersonDetector({ inputSize: 320, confThreshold: 0.35 });
@@ -71,12 +92,11 @@ const state = {
   lastBoxes: [],
   lockedTarget: null,
   lasers: [],
+  sparks: [],
   popups: [],
-  recoilAmt: 0,
 
-  // Solo Gyro Drones
+  // Solo Drones
   drones: [],
-  gyro: { yaw: 0, pitch: 0, active: false },
 };
 
 // ---------- Canvas Resize ----------
@@ -99,7 +119,7 @@ function pushFeed(text, kind = '') {
   el.className = `feed-item ${kind}`;
   el.textContent = text;
   killFeed.prepend(el);
-  while (killFeed.children.length > 4) {
+  while (killFeed.children.length > 3) {
     killFeed.lastChild.remove();
   }
   setTimeout(() => el.remove(), 3500);
@@ -107,18 +127,40 @@ function pushFeed(text, kind = '') {
 
 function updateHud() {
   playerLabel.textContent = state.playerName.toUpperCase();
-  hpText.textContent = `${state.hp} HP`;
-  hpFill.style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
-  hpFill.classList.toggle('low', state.hp <= 35);
-  ammoNum.textContent = state.reloading ? '...' : String(state.ammo);
-  scorePill.textContent = `KILLS: ${state.kills}`;
+  hpText.textContent = String(state.hp);
+
+  const filledSegs = Math.ceil((state.hp / state.maxHp) * 10);
+  const isLow = state.hp <= 35;
+  for (let i = 0; i < 10; i++) {
+    const on = i < filledSegs;
+    hpSegNodes[i].classList.toggle('on', on);
+    hpSegNodes[i].classList.toggle('low', on && isLow);
+  }
+
+  ammoNum.textContent = state.reloading ? '--' : String(state.ammo).padStart(2, '0');
+  for (let i = 0; i < 12; i++) {
+    ammoPipNodes[i].classList.toggle('on', !state.reloading && i < state.ammo);
+  }
+
+  scorePill.innerHTML = `<strong>${state.kills}</strong> KILLS`;
 
   if (state.mode === 'pvp' && state.roomCode) {
     const count = state.roomPlayers.length;
-    roomPill.textContent = `ROOM ${state.roomCode} (${count}P)`;
+    roomPill.textContent = `ROOM ${state.roomCode} • ${count}P`;
   } else {
     roomPill.textContent = 'SOLO RANGE';
   }
+}
+
+function getMuzzleScreenPos() {
+  const rect = blasterRig.getBoundingClientRect();
+  if (rect.width > 0) {
+    return {
+      x: rect.left + rect.width * 0.22,
+      y: rect.top + rect.height * 0.16,
+    };
+  }
+  return { x: window.innerWidth * 0.58, y: window.innerHeight - 120 };
 }
 
 // ---------- Camera ----------
@@ -129,10 +171,9 @@ async function startCamera() {
   }
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    throw new Error('Camera API unavailable. Open via HTTPS (port 3443) on mobile.');
+    throw new Error('Camera API unavailable. Open via HTTPS on mobile.');
   }
 
-  // Cap at 640x480 for crisp live view with minimal RAM on 2-3GB devices
   const constraints = {
     audio: false,
     video: {
@@ -146,23 +187,6 @@ async function startCamera() {
   state.stream = await navigator.mediaDevices.getUserMedia(constraints);
   videoEl.srcObject = state.stream;
   await videoEl.play();
-}
-
-// ---------- Gyroscope (Solo Drones) ----------
-function initGyro() {
-  const onOrient = (e) => {
-    if (e.alpha == null || e.beta == null) return;
-    state.gyro.active = true;
-    state.gyro.yaw = e.alpha; // 0..360
-    state.gyro.pitch = e.beta; // -180..180
-  };
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-    DeviceOrientationEvent.requestPermission().then((res) => {
-      if (res === 'granted') window.addEventListener('deviceorientation', onOrient);
-    }).catch(() => {});
-  } else {
-    window.addEventListener('deviceorientation', onOrient);
-  }
 }
 
 function spawnSoloDrones() {
@@ -228,7 +252,7 @@ function handleServerMessage(msg) {
     state.playerId = msg.playerId;
     syncRoomState(msg.room);
     enterArena();
-    pushFeed(`Joined room ${msg.room.code}!`);
+    pushFeed(`ROOM ${msg.room.code} READY`);
   } else if (msg.type === 'room_state') {
     syncRoomState(msg.room);
   } else if (msg.type === 'error') {
@@ -236,42 +260,63 @@ function handleServerMessage(msg) {
   } else if (msg.type === 'hit_event') {
     syncRoomState(msg.room);
     if (msg.targetId === state.playerId) {
-      // I got hit!
       sound.playDamage();
       damageFlash.classList.add('active');
       setTimeout(() => damageFlash.classList.remove('active'), 180);
-      pushFeed(`${msg.shooterName} hit you (-${msg.damage} HP)`, 'danger');
+      pushFeed(`${msg.shooterName.toUpperCase()} HIT YOU (-${msg.damage})`, 'danger');
       if (msg.eliminated) {
         respawnMsg.textContent = `Tagged by ${msg.shooterName}. Respawning in 3s...`;
         respawnOverlay.classList.remove('hidden');
       }
     } else if (msg.shooterId === state.playerId) {
-      // My shot connected!
       sound.playHit(msg.isHeadshot);
-      const label = msg.isHeadshot ? `HEADSHOT -${msg.damage}` : `HIT -${msg.damage}`;
-      spawnPopup(window.innerWidth * 0.5, window.innerHeight * 0.43, label, msg.isHeadshot ? '#f59e0b' : '#22d3ee');
+      spawnPopup(
+        window.innerWidth * 0.5 + 34,
+        window.innerHeight * 0.44,
+        `+${msg.damage}`,
+        msg.isHeadshot ? 'CRIT' : 'HIT',
+        msg.isHeadshot ? '#ffb020' : '#22d3ee'
+      );
       if (msg.eliminated) {
-        pushFeed(`ELIMINATED ${msg.targetName}!`, msg.isHeadshot ? 'headshot' : '');
+        pushFeed(
+          `${msg.shooterName.toUpperCase()} → ${msg.targetName.toUpperCase()}${msg.isHeadshot ? ' (HEADSHOT)' : ''}`,
+          msg.isHeadshot ? 'headshot' : ''
+        );
       }
     } else if (msg.eliminated) {
-      pushFeed(`${msg.shooterName} tagged ${msg.targetName}`);
+      pushFeed(`${msg.shooterName.toUpperCase()} → ${msg.targetName.toUpperCase()}`);
     }
   } else if (msg.type === 'respawn') {
     syncRoomState(msg.room);
     if (msg.playerId === state.playerId) {
       respawnOverlay.classList.add('hidden');
-      pushFeed('Respawned! Back in action.');
+      pushFeed('RESPAWNED — BACK IN ACTION');
     }
   } else if (msg.type === 'match_reset') {
     syncRoomState(msg.room);
     respawnOverlay.classList.add('hidden');
-    pushFeed('Match reset!');
+    pushFeed('MATCH RESET');
   }
 }
 
 // ---------- Shooting & Hit Detection ----------
-function spawnPopup(x, y, text, color) {
-  state.popups.push({ x, y, text, color, alpha: 1, vy: -45 });
+function spawnPopup(x, y, mainText, subText, color) {
+  state.popups.push({ x, y, mainText, subText, color, alpha: 1, vy: -38 });
+}
+
+function spawnSparks(x, y, color) {
+  for (let i = 0; i < 8; i++) {
+    const ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+    const spd = 70 + Math.random() * 110;
+    state.sparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      color,
+      alpha: 1,
+    });
+  }
 }
 
 function reloadAmmo() {
@@ -283,7 +328,7 @@ function reloadAmmo() {
     state.ammo = state.maxAmmo;
     state.reloading = false;
     updateHud();
-  }, 900);
+  }, 850);
 }
 
 async function handleFire() {
@@ -297,22 +342,25 @@ async function handleFire() {
   }
 
   state.ammo -= 1;
-  state.recoilAmt = 1;
   sound.playLaser();
   updateHud();
 
   crosshair.classList.add('recoil');
-  setTimeout(() => crosshair.classList.remove('recoil'), 90);
+  blasterRig.classList.add('recoil');
+  setTimeout(() => {
+    crosshair.classList.remove('recoil');
+    blasterRig.classList.remove('recoil');
+  }, 95);
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const cx = vw * 0.5;
   const cy = vh * 0.5;
+  const muzzle = getMuzzleScreenPos();
 
-  // Laser beam VFX from blaster muzzle to center crosshair
   state.lasers.push({
-    x1: vw * 0.56,
-    y1: vh - 68,
+    x1: muzzle.x,
+    y1: muzzle.y,
     x2: cx,
     y2: cy,
     alpha: 1,
@@ -320,19 +368,19 @@ async function handleFire() {
   });
   const laser = state.lasers[state.lasers.length - 1];
 
-  // If in On-Fire Only mode, run YOLO11n right now on trigger pull!
-  let hitPerson = null;
   if (state.detectMode === 'trigger') {
     const res = await detector.detect(videoEl);
     if (res) {
       state.lastBoxes = res.boxes;
-      perfPill.textContent = `AI: ${res.inferenceMs} ms`;
+      perfPill.textContent = `${res.inferenceMs}ms`;
     }
   }
-  hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, vw, vh, 0.045);
+
+  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, vw, vh, 0.045);
 
   if (hitPerson) {
     laser.hit = true;
+    spawnSparks(cx, cy, hitPerson.isHeadshot ? '#ffb020' : '#22d3ee');
     if (state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({
         type: 'shoot_hit',
@@ -341,18 +389,25 @@ async function handleFire() {
         targetRgb: hitPerson.torsoRgb,
       }));
     } else {
-      // Solo Range hit on real person
       const dmg = hitPerson.isHeadshot ? 50 : 25;
       state.kills += 1;
       sound.playHit(hitPerson.isHeadshot);
-      spawnPopup(cx, cy - 35, hitPerson.isHeadshot ? `HEADSHOT +${dmg}` : `PERSON HIT +${dmg}`, hitPerson.isHeadshot ? '#f59e0b' : '#22d3ee');
-      pushFeed(hitPerson.isHeadshot ? 'Headshot on target!' : 'Target tagged!', hitPerson.isHeadshot ? 'headshot' : '');
+      spawnPopup(
+        cx + 36,
+        cy - 36,
+        `+${dmg}`,
+        hitPerson.isHeadshot ? 'CRIT' : 'HIT',
+        hitPerson.isHeadshot ? '#ffb020' : '#22d3ee'
+      );
+      pushFeed(
+        `${state.playerName.toUpperCase()} → TARGET${hitPerson.isHeadshot ? ' (HEADSHOT)' : ''}`,
+        hitPerson.isHeadshot ? 'headshot' : ''
+      );
       updateHud();
     }
     return;
   }
 
-  // In Solo mode, also check floating AR drones!
   if (state.mode === 'solo') {
     for (const d of state.drones) {
       const dx = d.x * vw - cx;
@@ -361,15 +416,16 @@ async function handleFire() {
         laser.hit = true;
         d.hp -= 25;
         sound.playHit(d.hp <= 0);
+        spawnSparks(cx, cy, '#34d399');
         if (d.hp <= 0) {
           state.kills += 1;
-          spawnPopup(cx, cy - 30, 'DRONE DESTROYED!', '#10b981');
-          pushFeed('Drone destroyed!');
+          spawnPopup(cx + 34, cy - 30, '+50', 'DRONE', '#34d399');
+          pushFeed(`${state.playerName.toUpperCase()} → DRONE DOWN`);
           d.x = 0.15 + Math.random() * 0.7;
           d.y = 0.2 + Math.random() * 0.4;
           d.hp = 50;
         } else {
-          spawnPopup(cx, cy - 30, 'DRONE -25', '#22d3ee');
+          spawnPopup(cx + 34, cy - 30, '+25', 'HIT', '#22d3ee');
         }
         updateHud();
         break;
@@ -378,7 +434,7 @@ async function handleFire() {
   }
 }
 
-// ---------- Detection Loop (Throttled for Low RAM) ----------
+// ---------- Detection Loop ----------
 let detectTimer = null;
 function startDetectLoop() {
   stopDetectLoop();
@@ -389,7 +445,7 @@ function startDetectLoop() {
     const res = await detector.detect(videoEl);
     if (res) {
       state.lastBoxes = res.boxes;
-      perfPill.textContent = `AI: ${res.inferenceMs} ms`;
+      perfPill.textContent = `${res.inferenceMs}ms`;
       const hit = detector.checkCrosshairHit(res.boxes, videoEl, window.innerWidth, window.innerHeight, 0.045);
       state.lockedTarget = hit;
       crosshair.classList.toggle('locked', Boolean(hit));
@@ -398,7 +454,6 @@ function startDetectLoop() {
       lockLabel.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
       lockLabel.textContent = hit?.isHeadshot ? 'HEADSHOT LOCK' : 'TARGET LOCKED';
     }
-    // ~4-5 FPS target (220ms pause between runs keeps phone cool & RAM flat)
     detectTimer = setTimeout(tick, 200);
   };
   tick();
@@ -411,7 +466,7 @@ function stopDetectLoop() {
   }
 }
 
-// ---------- Render Loop (60 FPS lightweight 2D Canvas) ----------
+// ---------- Render Loop (Lightweight 2D Canvas) ----------
 let lastFrameTime = performance.now();
 function renderLoop(now) {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
@@ -422,44 +477,61 @@ function renderLoop(now) {
   ctx.clearRect(0, 0, vw, vh);
 
   if (state.inGame) {
-    // 1. Tactical Person Target Brackets
+    // 1. Tactical Target Brackets + Warm Amber Headshot Zone
     if (state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
       for (const b of state.lastBoxes) {
         const sb = detector.mapBoxToViewport(b, videoEl, vw, vh);
         const w = sb.sx2 - sb.sx1;
         const h = sb.sy2 - sb.sy1;
-        const corner = Math.min(20, w * 0.22, h * 0.22);
+        const corner = Math.min(24, w * 0.22, h * 0.22);
+        const headH = h * 0.24;
 
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        // Top-left
-        ctx.moveTo(sb.sx1, sb.sy1 + corner); ctx.lineTo(sb.sx1, sb.sy1); ctx.lineTo(sb.sx1 + corner, sb.sy1);
-        // Top-right
-        ctx.moveTo(sb.sx2 - corner, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1 + corner);
-        // Bottom-left
-        ctx.moveTo(sb.sx1, sb.sy2 - corner); ctx.lineTo(sb.sx1, sb.sy2); ctx.lineTo(sb.sx1 + corner, sb.sy2);
-        // Bottom-right
-        ctx.moveTo(sb.sx2 - corner, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2 - corner);
-        ctx.stroke();
+        // Subtle warm amber headshot zone tint
+        const headGrad = ctx.createLinearGradient(0, sb.sy1, 0, sb.sy1 + headH);
+        headGrad.addColorStop(0, 'rgba(255, 176, 32, 0.16)');
+        headGrad.addColorStop(1, 'rgba(255, 176, 32, 0.04)');
+        ctx.fillStyle = headGrad;
+        ctx.fillRect(sb.sx1, sb.sy1, w, headH);
 
-        // Subtle headzone line (top 24%)
-        const headY = sb.sy1 + h * 0.24;
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
+        // Dashed amber headshot line
+        ctx.strokeStyle = 'rgba(255, 176, 32, 0.75)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.moveTo(sb.sx1 + 4, headY);
-        ctx.lineTo(sb.sx2 - 4, headY);
+        ctx.moveTo(sb.sx1 + 4, sb.sy1 + headH);
+        ctx.lineTo(sb.sx2 - 4, sb.sy1 + headH);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Confidence label
-        ctx.fillStyle = 'rgba(7, 11, 18, 0.72)';
-        ctx.fillRect(sb.sx1, Math.max(0, sb.sy1 - 20), 96, 18);
-        ctx.fillStyle = '#22d3ee';
-        ctx.font = '700 11px system-ui';
-        ctx.fillText(`PERSON ${Math.round(b.score * 100)}%`, sb.sx1 + 5, Math.max(13, sb.sy1 - 7));
+        // Glowing electric cyan corner brackets
+        ctx.save();
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2.6;
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.75)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(sb.sx1, sb.sy1 + corner); ctx.lineTo(sb.sx1, sb.sy1); ctx.lineTo(sb.sx1 + corner, sb.sy1);
+        ctx.moveTo(sb.sx2 - corner, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1 + corner);
+        ctx.moveTo(sb.sx1, sb.sy2 - corner); ctx.lineTo(sb.sx1, sb.sy2); ctx.lineTo(sb.sx1 + corner, sb.sy2);
+        ctx.moveTo(sb.sx2 - corner, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2 - corner);
+        ctx.stroke();
+        ctx.restore();
+
+        // Compact floating LOCKED badge
+        const tag = `LOCKED ${Math.round(b.score * 100)}%`;
+        const tagW = 86;
+        const tagY = Math.max(4, sb.sy1 - 24);
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.8)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(sb.sx1, tagY, tagW, 19, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(tag, sb.sx1 + 7, tagY + 13);
       }
     }
 
@@ -476,22 +548,20 @@ function renderLoop(now) {
         const py = d.y * vh;
         const r = d.radius + Math.sin(d.pulse) * 2.5;
 
-        // Outer neon ring
-        ctx.strokeStyle = '#f43f5e';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ff3b5c';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Core
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+        ctx.fillStyle = 'rgba(255, 59, 92, 0.25)';
         ctx.beginPath();
-        ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
+        ctx.arc(px, py, r * 0.52, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -499,15 +569,18 @@ function renderLoop(now) {
     // 3. Laser Beams
     for (let i = state.lasers.length - 1; i >= 0; i--) {
       const l = state.lasers[i];
-      l.alpha -= dt * 5.5;
+      l.alpha -= dt * 5.8;
       if (l.alpha <= 0) {
         state.lasers.splice(i, 1);
         continue;
       }
       ctx.save();
       ctx.globalAlpha = l.alpha;
-      ctx.strokeStyle = l.hit ? '#f59e0b' : '#22d3ee';
-      ctx.lineWidth = 6 * l.alpha;
+      ctx.shadowColor = l.hit ? '#ffb020' : '#22d3ee';
+      ctx.shadowBlur = 16;
+
+      ctx.strokeStyle = l.hit ? '#38bdf8' : '#22d3ee';
+      ctx.lineWidth = 8 * l.alpha;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(l.x1, l.y1);
@@ -515,72 +588,64 @@ function renderLoop(now) {
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2 * l.alpha;
+      ctx.lineWidth = 2.8 * l.alpha;
       ctx.beginPath();
       ctx.moveTo(l.x1, l.y1);
       ctx.lineTo(l.x2, l.y2);
       ctx.stroke();
 
-      // Impact ring
+      // Impact flash
+      const rad = (1 - l.alpha) * 26 + 8;
+      const g = ctx.createRadialGradient(l.x2, l.y2, 1, l.x2, l.y2, rad);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.45, l.hit ? 'rgba(255, 176, 32, 0.8)' : 'rgba(34, 211, 238, 0.75)');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(l.x2, l.y2, (1 - l.alpha) * 28 + 6, 0, Math.PI * 2);
-      ctx.strokeStyle = l.hit ? '#f59e0b' : '#22d3ee';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      ctx.arc(l.x2, l.y2, rad, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
-    // 4. Lightweight 2D Sci-Fi Blaster Silhouette (bottom center-right)
-    state.recoilAmt = Math.max(0, state.recoilAmt - dt * 6);
-    const kickY = state.recoilAmt * 18;
-    const gx = vw * 0.54;
-    const gy = vh - 12 + kickY;
-
-    ctx.save();
-    ctx.translate(gx, gy);
-    // Barrel
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-22, 10);
-    ctx.lineTo(-10, -72);
-    ctx.lineTo(14, -72);
-    ctx.lineTo(30, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing energy strip
-    ctx.fillStyle = state.recoilAmt > 0.2 ? '#f59e0b' : '#22d3ee';
-    ctx.fillRect(-3, -64, 8, 42);
-
-    // Muzzle flash
-    if (state.recoilAmt > 0.45) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.65)';
+    // 4. Impact Sparks
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const s = state.sparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.alpha -= dt * 3.2;
+      if (s.alpha <= 0) {
+        state.sparks.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = s.alpha;
+      ctx.fillStyle = s.color;
       ctx.beginPath();
-      ctx.arc(2, -78, 18 * state.recoilAmt, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, 2.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
-    ctx.restore();
 
-    // 5. Floating Damage Popups
+    // 5. Two-Line Crit / Hit Popups
     for (let i = state.popups.length - 1; i >= 0; i--) {
       const p = state.popups[i];
       p.y += p.vy * dt;
-      p.alpha -= dt * 1.4;
+      p.alpha -= dt * 1.35;
       if (p.alpha <= 0) {
         state.popups.splice(i, 1);
         continue;
       }
       ctx.save();
       ctx.globalAlpha = p.alpha;
-      ctx.font = '900 18px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#000';
-      ctx.fillText(p.text, p.x + 1, p.y + 1);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 8;
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y);
+      ctx.font = '900 22px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(p.mainText, p.x, p.y);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 11px system-ui';
+      ctx.fillText(p.subText, p.x, p.y + 14);
       ctx.restore();
     }
   }
@@ -626,6 +691,7 @@ function enterArena() {
   respawnOverlay.classList.add('hidden');
   hud.classList.remove('hidden');
   crosshair.classList.remove('hidden');
+  blasterRig.classList.remove('hidden');
   createRoomBtn.disabled = false;
   joinRoomBtn.disabled = false;
   soloRangeBtn.disabled = false;
@@ -638,6 +704,7 @@ function exitToLobby() {
   stopDetectLoop();
   hud.classList.add('hidden');
   crosshair.classList.add('hidden');
+  blasterRig.classList.add('hidden');
   lockLabel.classList.remove('show');
   respawnOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
@@ -655,10 +722,9 @@ soloRangeBtn.addEventListener('click', async () => {
   if (!ok) return;
   state.mode = 'solo';
   state.kills = 0;
-  initGyro();
   spawnSoloDrones();
   enterArena();
-  pushFeed('Solo Range ready — aim at a person or neon drone!');
+  pushFeed('SOLO RANGE — LOCK & FIRE');
 });
 
 createRoomBtn.addEventListener('click', async () => {
@@ -714,12 +780,13 @@ flipCamBtn.addEventListener('click', async () => {
 
 boxesBtn.addEventListener('click', () => {
   state.showBoxes = !state.showBoxes;
-  boxesBtn.textContent = state.showBoxes ? 'BOX: ON' : 'BOX: OFF';
+  boxesBtn.classList.toggle('off', !state.showBoxes);
 });
 
 muteBtn.addEventListener('click', () => {
   sound.muted = !sound.muted;
-  muteBtn.textContent = sound.muted ? 'MUTE' : 'SFX';
+  soundOnIcon.classList.toggle('hidden', sound.muted);
+  soundOffIcon.classList.toggle('hidden', !sound.muted);
 });
 
 exitBtn.addEventListener('click', exitToLobby);
@@ -727,11 +794,10 @@ exitBtn.addEventListener('click', exitToLobby);
 roomPill.addEventListener('click', () => {
   if (state.roomCode && navigator.clipboard) {
     navigator.clipboard.writeText(state.roomCode).catch(() => {});
-    pushFeed(`Copied room code: ${state.roomCode}`);
+    pushFeed(`COPIED ROOM CODE: ${state.roomCode}`);
   }
 });
 
-// Keyboard support for quick desktop webcam testing (Space = Fire, R = Reload)
 window.addEventListener('keydown', (e) => {
   if (!state.inGame) return;
   if (e.code === 'Space') { e.preventDefault(); handleFire(); }

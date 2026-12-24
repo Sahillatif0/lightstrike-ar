@@ -10,14 +10,76 @@
 <body>
   <!-- Live Camera Feed -->
   <video id="camera" autoplay playsinline muted></video>
-  <!-- 2D Tactical Overlay, Blaster, Lasers & Solo Drones -->
+  <!-- 2D Tactical Overlay: Target Brackets, Laser Beams, Drones, Crit Popups -->
   <canvas id="fxCanvas"></canvas>
   <!-- Hit Damage Vignette -->
   <div id="damageFlash"></div>
 
-  <!-- Center Crosshair -->
+  <!-- First-Person Sci-Fi Energy Blaster (Zero-3D Lightweight Vector Rig) -->
+  <div id="blasterRig" class="hidden" aria-hidden="true">
+    <div id="muzzleBloom"></div>
+    <svg id="blasterSvg" viewBox="0 0 260 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="gunBody" x1="40" y1="30" x2="220" y2="280" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#334155"/>
+          <stop offset="45%" stop-color="#1e293b"/>
+          <stop offset="100%" stop-color="#090e17"/>
+        </linearGradient>
+        <linearGradient id="gunTop" x1="55" y1="20" x2="180" y2="210" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#64748b"/>
+          <stop offset="55%" stop-color="#273449"/>
+          <stop offset="100%" stop-color="#0f172a"/>
+        </linearGradient>
+        <linearGradient id="cyanGlow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#a5f3fc"/>
+          <stop offset="50%" stop-color="#22d3ee"/>
+          <stop offset="100%" stop-color="#0284c7"/>
+        </linearGradient>
+        <filter id="glowBlur" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feMerge>
+            <feMergeNode in="b"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+
+      <!-- Grip / Lower Receiver -->
+      <path d="M138 205 L210 218 L234 320 L152 320 Z" fill="#0b1120" stroke="#334155" stroke-width="2"/>
+      <!-- Main Lower Chassis -->
+      <path d="M44 58 L78 44 L218 192 L226 240 L156 266 L48 118 Z" fill="url(#gunBody)" stroke="#475569" stroke-width="2"/>
+      <!-- Upper Slide / Barrel Shroud -->
+      <path d="M48 48 L88 30 L216 164 L208 200 L154 214 L44 82 Z" fill="url(#gunTop)" stroke="#64748b" stroke-width="2"/>
+      <!-- Barrel Muzzle Tip -->
+      <path d="M40 54 L66 36 L82 52 L54 72 Z" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+      <ellipse cx="52" cy="48" rx="9" ry="5" transform="rotate(-34 52 48)" fill="#a5f3fc" filter="url(#glowBlur)"/>
+
+      <!-- Top Picatinny / Cooling Notches -->
+      <path d="M98 52 L114 44 L126 57 L110 65 Z" fill="#0f172a"/>
+      <path d="M124 79 L140 71 L152 84 L136 92 Z" fill="#0f172a"/>
+      <path d="M150 106 L166 98 L178 111 L162 119 Z" fill="#0f172a"/>
+
+      <!-- Primary Glowing Cyan Energy Rail -->
+      <path d="M74 92 L84 86 L154 166 L142 174 Z" fill="url(#cyanGlow)" filter="url(#glowBlur)"/>
+      <!-- Secondary Side Energy Vents -->
+      <path d="M104 148 L112 142 L126 158 L118 164 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
+      <path d="M122 168 L130 162 L144 178 L136 184 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
+      <path d="M140 188 L148 182 L162 198 L154 204 Z" fill="#22d3ee" filter="url(#glowBlur)"/>
+
+      <!-- Rear Sight & Glowing Status Core -->
+      <path d="M168 176 L204 168 L214 196 L176 208 Z" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+      <circle cx="192" cy="188" r="5" fill="#22d3ee" filter="url(#glowBlur)"/>
+    </svg>
+  </div>
+
+  <!-- Center Holographic Crosshair -->
   <div id="crosshair" class="hidden">
-    <div class="ring"></div>
+    <div class="ring-outer"></div>
+    <div class="ring-inner"></div>
+    <span class="tick tick-t"></span>
+    <span class="tick tick-b"></span>
+    <span class="tick tick-l"></span>
+    <span class="tick tick-r"></span>
     <div class="dot"></div>
   </div>
   <div id="lockLabel">TARGET LOCKED</div>
@@ -25,40 +87,94 @@
   <!-- Kill Feed -->
   <div id="killFeed"></div>
 
-  <!-- In-Game HUD -->
+  <!-- In-Game Tactical HUD -->
   <div id="hud" class="hidden">
     <div class="hud-top">
+      <!-- Top-Left: Brand + Angled HP Module -->
       <div class="hud-left">
-        <div class="hp-card">
-          <div class="hp-row">
-            <span id="playerLabel">PLAYER</span>
-            <span id="hpText">100 HP</span>
-          </div>
-          <div class="hp-bar"><div id="hpFill" class="hp-fill"></div></div>
+        <div class="micro-brand">
+          <span class="brand-dot"></span>LIGHTSTRIKE LITE
         </div>
-        <div class="stats-row">
-          <div id="roomPill" class="pill accent">SOLO RANGE</div>
-          <div id="scorePill" class="pill">KILLS: 0</div>
-          <div id="perfPill" class="pill">AI: -- ms</div>
+        <div class="hp-module">
+          <div class="hp-header">
+            <svg class="shield-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L4 5v6c0 5.5 3.4 10.5 8 12 4.6-1.5 8-6.5 8-12V5l-8-3z"/>
+            </svg>
+            <span id="playerLabel">STRIKER</span>
+          </div>
+          <div id="hpText" class="hp-big">100</div>
+          <div id="hpSegments" class="hp-segments" aria-label="Health"></div>
         </div>
       </div>
 
+      <!-- Top-Center: Room Pill + Kill Counter -->
+      <div class="hud-center">
+        <button id="roomPill" class="room-pill" title="Tap to copy room code">SOLO RANGE</button>
+        <div id="scorePill" class="kills-readout"><strong>0</strong> KILLS</div>
+      </div>
+
+      <!-- Top-Right: Circular Icon Controls + Latency Pill -->
       <div class="hud-right">
         <div class="icon-row">
-          <button id="flipCamBtn" class="icon-btn" title="Switch Camera">FLIP</button>
-          <button id="boxesBtn" class="icon-btn" title="Toggle Target Boxes">BOX: ON</button>
-          <button id="muteBtn" class="icon-btn" title="Toggle Sound">SFX</button>
-          <button id="exitBtn" class="icon-btn" title="Back to Lobby">MENU</button>
+          <button id="flipCamBtn" class="circle-btn" title="Switch Camera" aria-label="Switch Camera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+          </button>
+          <button id="muteBtn" class="circle-btn" title="Toggle Sound" aria-label="Toggle Sound">
+            <svg id="soundOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <svg id="soundOffIcon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="23" y1="9" x2="17" y2="15"/>
+              <line x1="17" y1="9" x2="23" y2="15"/>
+            </svg>
+          </button>
+          <button id="exitBtn" class="circle-btn" title="Menu" aria-label="Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"/>
+              <line x1="4" y1="12" x2="20" y2="12"/>
+              <line x1="4" y1="17" x2="20" y2="17"/>
+            </svg>
+          </button>
+        </div>
+        <div class="right-meta">
+          <button id="boxesBtn" class="meta-badge" title="Toggle Target Brackets">AR BOX</button>
+          <div id="perfPill" class="meta-badge">--ms</div>
         </div>
       </div>
     </div>
 
+    <!-- Bottom Thumb Controls -->
     <div class="hud-bottom">
-      <div class="ammo-panel">
-        <div class="ammo-count"><span id="ammoNum">12</span> <span>/ 12 PULSE</span></div>
+      <div class="ammo-module">
+        <div class="ammo-readout">
+          <span id="ammoNum">12</span><span class="ammo-slash">/ 12</span>
+        </div>
+        <div id="ammoPips" class="ammo-pips"></div>
         <button id="reloadBtn" class="reload-btn">RELOAD</button>
       </div>
-      <button id="fireBtn">FIRE</button>
+
+      <button id="fireBtn" aria-label="Fire">
+        <span class="fire-ring"></span>
+        <span class="fire-core">
+          <svg class="fire-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="7"/>
+            <line x1="12" y1="2" x2="12" y2="5"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+            <line x1="2" y1="12" x2="5" y2="12"/>
+            <line x1="19" y1="12" x2="22" y2="12"/>
+            <polygon points="13 7 9.5 12.5 12.5 12.5 11 17 14.5 11.5 11.5 11.5 13 7" fill="currentColor" stroke="none"/>
+          </svg>
+          <span class="fire-label">FIRE</span>
+        </span>
+      </button>
     </div>
   </div>
 
