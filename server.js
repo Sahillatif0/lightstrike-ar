@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
 import { matchTargetPlayer } from './shared/color-math.js';
 import { rankPlayers } from './shared/leaderboard.js';
+import { getWeapon, computeHitDirectionDeg } from './shared/weapons.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -263,7 +264,9 @@ function finishMatch(room, reason) {
 
 function resetRoomMatch(room) {
   room.ended = false;
-  room.endsAt = Date.now() + room.durationSec * 1000;
+  const activeCount = Array.from(room.players.values()).filter((p) => p.connected !== false).length;
+  room.started = activeCount >= 2;
+  room.endsAt = room.started ? Date.now() + room.durationSec * 1000 : null;
   for (const p of room.players.values()) {
     p.hp = p.maxHp;
     p.alive = true;
@@ -274,33 +277,38 @@ function resetRoomMatch(room) {
     p.hits = 0;
     p.damageDealt = 0;
     p.score = 0;
+    p.streak = 0;
   }
 }
 
-// Check match countdown timers once per second
+// Check match countdown timers once per second (only when match has started with 2+ players)
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
-    if (!room.ended && room.players.size >= 1 && room.endsAt && now >= room.endsAt) {
+    if (room.started && !room.ended && room.endsAt && now >= room.endsAt) {
       finishMatch(room, 'time_up');
     }
   }
 }, 1000);
 
 function serializeRoom(room) {
-  const remainingSec = room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : room.durationSec;
+  const remainingSec = room.started && room.endsAt
+    ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000))
+    : room.durationSec;
   return {
     code: room.code,
     matchMode: room.matchMode || 'ffa',
     winKills: room.winKills || 10,
     durationSec: room.durationSec || 180,
     remainingSec,
+    started: Boolean(room.started),
     ended: Boolean(room.ended),
     teamScores: room.matchMode === 'teams' ? getTeamScores(room) : null,
     players: Array.from(room.players.values()).map((p) => ({
       id: p.id,
       name: p.name,
       team: p.team || null,
+      weaponId: p.weaponId || 'rifle',
       hp: p.hp,
       maxHp: p.maxHp,
       medkits: p.medkits ?? 1,
@@ -308,6 +316,7 @@ function serializeRoom(room) {
       connected: p.connected !== false,
       kills: p.kills,
       deaths: p.deaths,
+      streak: p.streak || 0,
       headshots: p.headshots || 0,
       hits: p.hits || 0,
       damageDealt: p.damageDealt || 0,
@@ -394,7 +403,8 @@ function attachWebSocket(server) {
             matchMode,
             winKills,
             durationSec,
-            endsAt: Date.now() + durationSec * 1000,
+            started: false,
+            endsAt: null,
             ended: false,
             players: new Map(),
           };
@@ -417,6 +427,7 @@ function attachWebSocket(server) {
           name,
           ws,
           team: room.matchMode === 'teams' ? (requestedTeam || assignBalancedTeam(room)) : null,
+          weaponId: getWeapon(msg.weaponId).id,
           connected: true,
           disconnectTimer: null,
           lastShotMs: 0,
@@ -426,6 +437,7 @@ function attachWebSocket(server) {
           alive: true,
           kills: 0,
           deaths: 0,
+          streak: 0,
           headshots: 0,
           hits: 0,
           damageDealt: 0,
@@ -436,6 +448,12 @@ function attachWebSocket(server) {
         };
         room.players.set(playerId, player);
         currentRoom = room;
+
+        // Auto-start match timer as soon as a 2nd player joins the room!
+        if (!room.started && room.players.size >= 2) {
+          room.started = true;
+          room.endsAt = Date.now() + room.durationSec * 1000;
+        }
 
         sendJson(ws, { type: 'joined', playerId, sessionToken, room: serializeRoom(room) });
         broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
@@ -486,12 +504,21 @@ function attachWebSocket(server) {
         return;
       }
 
+      if (msg.type === 'set_weapon') {
+        shooter.weaponId = getWeapon(msg.weaponId).id;
+        broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
+        return;
+      }
+
       if (msg.type === 'shoot_hit') {
         if (!shooter.alive || currentRoom.ended) return;
 
-        // Server-side fire-rate anti-spam (prevents rapid hold/spam melting players)
+        const weapon = getWeapon(msg.weaponId || shooter.weaponId);
+        shooter.weaponId = weapon.id;
+
+        // Server-side per-weapon fire-rate anti-spam
         const nowMs = Date.now();
-        if (nowMs - (shooter.lastShotMs || 0) < 260) return;
+        if (nowMs - (shooter.lastShotMs || 0) < Math.floor(weapon.pvpCooldownMs * 0.88)) return;
         shooter.lastShotMs = nowMs;
 
         const enemies = Array.from(currentRoom.players.values()).filter(
@@ -517,7 +544,8 @@ function attachWebSocket(server) {
         const target = match.target;
 
         const isHeadshot = Boolean(msg.isHeadshot);
-        const damage = isHeadshot ? 20 : 10;
+        const damage = isHeadshot ? weapon.headDamage : weapon.bodyDamage;
+        const hitDirectionDeg = computeHitDirectionDeg(target.headingDeg, shooterHeading);
         target.hp = Math.max(0, target.hp - damage);
         shooter.hits += 1;
         shooter.damageDealt += damage;
@@ -528,7 +556,9 @@ function attachWebSocket(server) {
         if (eliminated) {
           target.alive = false;
           target.deaths += 1;
+          target.streak = 0;
           shooter.kills += 1;
+          shooter.streak = (shooter.streak || 0) + 1;
           shooter.score += 100;
 
           // Check kill-limit victory condition
@@ -560,9 +590,12 @@ function attachWebSocket(server) {
           shooterName: shooter.name,
           targetId: target.id,
           targetName: target.name,
+          weaponId: weapon.id,
           damage,
           isHeadshot,
           eliminated,
+          hitDirectionDeg,
+          shooterStreak: shooter.streak || 0,
           matchConfidence: match.confidence,
           matchReason: match.reason,
           room: serializeRoom(currentRoom),
