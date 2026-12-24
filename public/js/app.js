@@ -95,8 +95,19 @@ const state = {
   sparks: [],
   popups: [],
 
-  // Solo Drones
+  // 3D World-Anchored Solo Drones (Gyro + Step-Forward AR without ARCore)
   drones: [],
+  cameraPose: {
+    yaw: 0,         // degrees 0..360 (smoothed)
+    pitch: 0,       // degrees -90..90 (0 = level horizon)
+    targetYaw: 0,
+    targetPitch: 0,
+    gyroReady: false,
+    x: 0,           // player virtual world X (meters)
+    z: 0,           // player virtual world Z (meters)
+    lastStepMs: 0,
+    prevAccelMag: 9.8,
+  },
 };
 
 // ---------- Canvas Resize ----------
@@ -189,20 +200,112 @@ async function startCamera() {
   await videoEl.play();
 }
 
-function spawnSoloDrones() {
-  state.drones = [];
-  for (let i = 0; i < 3; i++) {
-    state.drones.push({
-      id: i + 1,
-      x: 0.2 + Math.random() * 0.6,
-      y: 0.25 + Math.random() * 0.35,
-      vx: (Math.random() - 0.5) * 0.14,
-      vy: (Math.random() - 0.5) * 0.08,
-      hp: 50,
-      radius: 26,
-      pulse: Math.random() * Math.PI * 2,
-    });
+function wrapDeg180(deg) {
+  let d = ((deg + 180) % 360 + 360) % 360 - 180;
+  return d;
+}
+
+function initMotionSensors() {
+  const pose = state.cameraPose;
+  if (pose._bound) return;
+  pose._bound = true;
+
+  const onOrientation = (e) => {
+    if (e.alpha == null || e.beta == null) return;
+    // Portrait phone held upright: alpha = compass yaw, beta ~ 90 is level horizon
+    const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
+    let rawYaw = e.alpha;
+    let rawPitch = e.beta - 90;
+
+    if (screenAngle === 90) {
+      rawPitch = -(e.gamma || 0) - 90;
+    } else if (screenAngle === -90 || screenAngle === 270) {
+      rawPitch = (e.gamma || 0) - 90;
+    }
+
+    if (!pose.gyroReady) {
+      pose.yaw = rawYaw;
+      pose.pitch = Math.max(-75, Math.min(75, rawPitch));
+      pose.gyroReady = true;
+    }
+    pose.targetYaw = rawYaw;
+    pose.targetPitch = Math.max(-75, Math.min(75, rawPitch));
+  };
+
+  // Step / forward-walk detector using accelerometer peaks (moves player forward along aim yaw)
+  const onMotion = (e) => {
+    if (!state.inGame || state.mode !== 'solo') return;
+    const acc = e.accelerationIncludingGravity || e.acceleration;
+    if (!acc) return;
+    const ax = acc.x || 0;
+    const ay = acc.y || 0;
+    const az = acc.z || 0;
+    const mag = Math.hypot(ax, ay, az);
+    const delta = Math.abs(mag - pose.prevAccelMag);
+    pose.prevAccelMag = pose.prevAccelMag * 0.8 + mag * 0.2;
+
+    const now = performance.now();
+    // Detect walking stride impulse (~1.8+ m/s^2 peak, debounced 360ms)
+    if (delta > 1.85 && now - pose.lastStepMs > 360) {
+      pose.lastStepMs = now;
+      const stepMeters = 0.65;
+      const rad = (pose.yaw * Math.PI) / 180;
+      // Move player world position forward in the direction the camera is facing
+      pose.x += Math.sin(rad) * stepMeters;
+      pose.z += Math.cos(rad) * stepMeters;
+    }
+  };
+
+  const attach = () => {
+    window.addEventListener('deviceorientation', onOrientation, true);
+    window.addEventListener('devicemotion', onMotion, true);
+  };
+
+  // iOS 13+ requires permission inside a user gesture
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then((res) => {
+      if (res === 'granted') attach();
+    }).catch(() => {});
+  } else {
+    attach();
   }
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().catch(() => {});
+  }
+}
+
+function createDroneAroundPlayer(id, angleOffsetDeg) {
+  const pose = state.cameraPose;
+  const yawRad = ((pose.yaw + angleOffsetDeg) * Math.PI) / 180;
+  const dist = 3.2 + Math.random() * 2.8; // 3.2m .. 6.0m away
+  return {
+    id,
+    wx: pose.x + Math.sin(yawRad) * dist,
+    wz: pose.z + Math.cos(yawRad) * dist,
+    wy: (Math.random() - 0.5) * 1.4, // height offset in meters
+    orbitDir: Math.random() < 0.5 ? 1 : -1,
+    orbitSpeed: 0.35 + Math.random() * 0.4, // rad/sec
+    approachSpeed: 0.22 + Math.random() * 0.18, // slowly swoops closer
+    hp: 50,
+    pulse: Math.random() * Math.PI * 2,
+    screenX: -999,
+    screenY: -999,
+    screenR: 24,
+    visible: false,
+    dist,
+    relYaw: 0,
+  };
+}
+
+function spawnSoloDrones() {
+  state.cameraPose.x = 0;
+  state.cameraPose.z = 0;
+  // Place 1 right in front of you and 2 flanking left/right so you immediately see movement + turn to hunt
+  state.drones = [
+    createDroneAroundPlayer(1, 0),
+    createDroneAroundPlayer(2, -42),
+    createDroneAroundPlayer(3, 46),
+  ];
 }
 
 // ---------- WebSocket Multiplayer ----------
@@ -409,10 +512,12 @@ async function handleFire() {
   }
 
   if (state.mode === 'solo') {
-    for (const d of state.drones) {
-      const dx = d.x * vw - cx;
-      const dy = d.y * vh - cy;
-      if (Math.hypot(dx, dy) <= d.radius + 22) {
+    for (let idx = 0; idx < state.drones.length; idx++) {
+      const d = state.drones[idx];
+      if (!d.visible) continue;
+      const dx = d.screenX - cx;
+      const dy = d.screenY - cy;
+      if (Math.hypot(dx, dy) <= d.screenR + 24) {
         laser.hit = true;
         d.hp -= 25;
         sound.playHit(d.hp <= 0);
@@ -420,10 +525,10 @@ async function handleFire() {
         if (d.hp <= 0) {
           state.kills += 1;
           spawnPopup(cx + 34, cy - 30, '+50', 'DRONE', '#34d399');
-          pushFeed(`${state.playerName.toUpperCase()} → DRONE DOWN`);
-          d.x = 0.15 + Math.random() * 0.7;
-          d.y = 0.2 + Math.random() * 0.4;
-          d.hp = 50;
+          pushFeed(`${state.playerName.toUpperCase()} → DRONE DOWN (${d.dist.toFixed(1)}m)`);
+          // Respawn a fresh drone flanking at a new angle
+          const newAngle = (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 85);
+          state.drones[idx] = createDroneAroundPlayer(d.id, newAngle);
         } else {
           spawnPopup(cx + 34, cy - 30, '+25', 'HIT', '#22d3ee');
         }
@@ -535,34 +640,129 @@ function renderLoop(now) {
       }
     }
 
-    // 2. Solo Drones
+    // 2. 3D World-Anchored Solo Drones (Gyro + Step-Approach AR)
     if (state.mode === 'solo') {
+      const pose = state.cameraPose;
+      if (pose.gyroReady) {
+        const dYaw = wrapDeg180(pose.targetYaw - pose.yaw);
+        pose.yaw = (pose.yaw + dYaw * Math.min(1, dt * 12) + 360) % 360;
+        pose.pitch += (pose.targetPitch - pose.pitch) * Math.min(1, dt * 12);
+      }
+
+      const hFov = 62; // horizontal FOV in degrees
+      const vFov = hFov * (vh / Math.max(1, vw));
+      let nearestOffscreen = null;
+
       for (const d of state.drones) {
-        d.pulse += dt * 4;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        if (d.x < 0.12 || d.x > 0.88) d.vx *= -1;
-        if (d.y < 0.18 || d.y > 0.65) d.vy *= -1;
+        d.pulse += dt * 4.2;
 
-        const px = d.x * vw;
-        const py = d.y * vh;
-        const r = d.radius + Math.sin(d.pulse) * 2.5;
+        // Vector from player world pos to drone
+        let rx = d.wx - pose.x;
+        let rz = d.wz - pose.z;
+        let dist = Math.hypot(rx, rz);
 
-        ctx.strokeStyle = '#ff3b5c';
-        ctx.lineWidth = 2.4;
+        // Orbit around player + gently swoop closer (stays between 1.6m and 7.5m)
+        const curAngle = Math.atan2(rx, rz);
+        const nextAngle = curAngle + d.orbitDir * d.orbitSpeed * dt;
+        const targetDist = Math.max(1.6, Math.min(7.5, dist - d.approachSpeed * dt));
+        if (targetDist <= 1.75) {
+          // Swoop back out after buzzing close
+          d.approachSpeed = -0.55;
+        } else if (targetDist >= 5.8 && d.approachSpeed < 0) {
+          d.approachSpeed = 0.24 + Math.random() * 0.16;
+        }
+        d.wx = pose.x + Math.sin(nextAngle) * targetDist;
+        d.wz = pose.z + Math.cos(nextAngle) * targetDist;
+        d.wy = Math.sin(d.pulse * 0.6) * 0.65;
+
+        rx = d.wx - pose.x;
+        rz = d.wz - pose.z;
+        dist = Math.max(0.8, Math.hypot(rx, rz));
+        d.dist = dist;
+
+        // Convert world direction to relative camera yaw/pitch
+        const worldYawDeg = (Math.atan2(rx, rz) * 180) / Math.PI;
+        const relYaw = wrapDeg180(worldYawDeg - pose.yaw);
+        const worldPitchDeg = (Math.atan2(d.wy, dist) * 180) / Math.PI;
+        const relPitch = worldPitchDeg - pose.pitch;
+        d.relYaw = relYaw;
+
+        // Project to screen coordinates
+        const sx = vw * 0.5 + (relYaw / (hFov * 0.5)) * (vw * 0.5);
+        const sy = vh * 0.5 - (relPitch / (vFov * 0.5)) * (vh * 0.5);
+        // Perspective scale: closer drones appear dramatically larger!
+        const r = Math.max(14, Math.min(68, (115 / dist) + Math.sin(d.pulse) * 2.5));
+
+        d.screenX = sx;
+        d.screenY = sy;
+        d.screenR = r;
+        d.visible = Math.abs(relYaw) < hFov * 0.62 && Math.abs(relPitch) < vFov * 0.62;
+
+        if (!d.visible) {
+          if (!nearestOffscreen || dist < nearestOffscreen.dist) {
+            nearestOffscreen = d;
+          }
+          continue;
+        }
+
+        // Draw layered holographic AR drone
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        // Outer rotating rotor ring
+        ctx.strokeStyle = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
+        ctx.lineWidth = Math.max(2, r * 0.08);
+        ctx.shadowColor = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
+        ctx.shadowBlur = 14;
         ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.arc(0, 0, r, d.pulse, d.pulse + Math.PI * 1.45);
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(255, 59, 92, 0.25)';
+        // Inner wing brackets
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(px, py, r * 0.52, 0, Math.PI * 2);
+        ctx.moveTo(-r * 1.15, -r * 0.25); ctx.lineTo(-r * 0.72, 0); ctx.lineTo(-r * 1.15, r * 0.25);
+        ctx.moveTo(r * 1.15, -r * 0.25); ctx.lineTo(r * 0.72, 0); ctx.lineTo(r * 1.15, r * 0.25);
+        ctx.stroke();
+
+        // Glowing eye core
+        ctx.fillStyle = 'rgba(255, 59, 92, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.max(4, r * 0.18), 0, Math.PI * 2);
         ctx.fill();
+
+        // Distance readout below drone
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.78)';
+        ctx.fillRect(-26, r + 6, 52, 16);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${dist.toFixed(1)}m`, 0, r + 17);
+        ctx.restore();
+      }
+
+      // Edge-of-screen radar cue when a drone is outside your current view
+      if (nearestOffscreen) {
+        const isRight = nearestOffscreen.relYaw > 0;
+        const ex = isRight ? vw - 18 : 18;
+        const ey = vh * 0.5;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 59, 92, 0.9)';
+        ctx.font = '800 11px ui-monospace, SFMono-Regular, monospace';
+        ctx.textAlign = isRight ? 'right' : 'left';
+        ctx.fillText(
+          isRight ? `DRONE ${nearestOffscreen.dist.toFixed(1)}m ▶` : `◀ DRONE ${nearestOffscreen.dist.toFixed(1)}m`,
+          ex,
+          ey
+        );
+        ctx.restore();
       }
     }
 
@@ -718,13 +918,14 @@ function exitToLobby() {
 // ---------- UI Event Listeners ----------
 soloRangeBtn.addEventListener('click', async () => {
   sound.unlock();
+  initMotionSensors();
   const ok = await prepareEngine();
   if (!ok) return;
   state.mode = 'solo';
   state.kills = 0;
   spawnSoloDrones();
   enterArena();
-  pushFeed('SOLO RANGE — LOCK & FIRE');
+  pushFeed('TURN & WALK TO HUNT 3D DRONES');
 });
 
 createRoomBtn.addEventListener('click', async () => {
