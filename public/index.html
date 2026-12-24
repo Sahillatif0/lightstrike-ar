@@ -153,6 +153,7 @@
           </button>
         </div>
         <div class="right-meta">
+          <div id="compassPill" class="meta-badge hidden" title="Live Compass Heading">N ---°</div>
           <button id="boxesBtn" class="meta-badge" title="Toggle Target Brackets">AR BOX</button>
           <div id="perfPill" class="meta-badge">60 FPS</div>
         </div>
@@ -242,8 +243,12 @@
       <div class="calib-preview-grid">
         <div class="preview-zone"><i id="prevHead"></i><strong>HEAD</strong></div>
         <div class="preview-zone"><i id="prevShirt"></i><strong>SHIRT</strong></div>
-        <div class="preview-zone"><i id="prevPants"></i><strong>PANTS</strong></div>
+        <div class="preview-zone"><i id="prevPants"></i><strong id="prevPantsLabel">PANTS</strong></div>
       </div>
+      <button id="calibScanPantsBtn" class="btn-scan hidden" type="button" style="text-align:center; align-items:center;">
+        <span>+ POINT DOWN &amp; SCAN PANTS (OPTIONAL)</span>
+        <small>Helps distinguish friends wearing the same shirt</small>
+      </button>
       <div class="calib-confirm-actions">
         <button id="calibRescanBtn" class="btn-join" type="button">RE-SCAN</button>
         <button id="calibConfirmBtn" class="btn-hero" type="button">LOOKS RIGHT ✓</button>

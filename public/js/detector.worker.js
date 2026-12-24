@@ -46,10 +46,15 @@ function nms(boxes) {
   return kept;
 }
 
-const WORKER_ZONES = {
+const WORKER_ZONES_FULL = {
   head:  { yStart: 0.03, yEnd: 0.16, xPad: 0.28 },
   shirt: { yStart: 0.28, yEnd: 0.56, xPad: 0.22 },
   pants: { yStart: 0.64, yEnd: 0.90, xPad: 0.24 },
+};
+
+const WORKER_ZONES_UPPER = {
+  head:  { yStart: 0.06, yEnd: 0.28, xPad: 0.28 },
+  shirt: { yStart: 0.45, yEnd: 0.88, xPad: 0.20 },
 };
 
 function sampleWorkerBand(rgba, size, px1, py1, px2, py2, band) {
@@ -98,10 +103,20 @@ function sampleMultiZoneSignature(rgba, size, padX, padY, nw, nh, box) {
   const px2 = padX + box.x2 * nw;
   const py2 = padY + box.y2 * nh;
 
-  const head = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.head);
-  const shirt = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.shirt);
-  const pants = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES.pants);
-  const aspectRatio = Number(((box.x2 - box.x1) / Math.max(0.01, box.y2 - box.y1)).toFixed(2));
+  const bwNorm = Math.max(0.01, box.x2 - box.x1);
+  const bhNorm = Math.max(0.01, box.y2 - box.y1);
+  const aspectRatio = Number((bwNorm / bhNorm).toFixed(2));
+  const isUpperOnly = aspectRatio > 0.68 || (box.y2 >= 0.97 && bhNorm < 0.72);
+
+  if (isUpperOnly) {
+    const head = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES_UPPER.head);
+    const shirt = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES_UPPER.shirt);
+    return { head, shirt, pants: null, aspectRatio };
+  }
+
+  const head = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES_FULL.head);
+  const shirt = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES_FULL.shirt);
+  const pants = sampleWorkerBand(rgba, size, px1, py1, px2, py2, WORKER_ZONES_FULL.pants);
 
   return { head, shirt, pants, aspectRatio };
 }

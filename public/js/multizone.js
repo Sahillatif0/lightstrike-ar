@@ -120,4 +120,25 @@ export function sampleCalibrationSignature(videoEl) {
   };
 }
 
+/**
+ * Samples the center 36% patch of the live camera (used for optional 1-tap
+ * "Point down & Scan Pants" after an arm's-length upper-body selfie).
+ */
+export function sampleCenterPatchColor(videoEl) {
+  if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
+    return null;
+  }
+  const w = 120;
+  const h = 120;
+  if (!calibCanvas) {
+    calibCanvas = document.createElement('canvas');
+    calibCtx = calibCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  calibCanvas.width = w;
+  calibCanvas.height = h;
+  calibCtx.drawImage(videoEl, 0, 0, w, h);
+  const rgba = calibCtx.getImageData(0, 0, w, h).data;
+  return sampleZoneColor(rgba, w, h, { x1: 0, y1: 0, x2: w, y2: h }, { yStart: 0.32, yEnd: 0.68, xPad: 0.32 });
+}
+
 

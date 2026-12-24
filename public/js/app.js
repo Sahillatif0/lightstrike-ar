@@ -1,7 +1,7 @@
 import { YoloPersonDetector } from './detector.js';
 import { sound } from './sound.js';
-import { sampleCalibrationSignature, rgbToCss, formatMatchReason } from './multizone.js';
-import { CompassTracker } from './compass.js';
+import { sampleCalibrationSignature, sampleCenterPatchColor, rgbToCss, formatMatchReason } from './multizone.js';
+import { CompassTracker, headingToCardinal } from './compass.js';
 import { matchTargetPlayer } from '/shared/color-math.js';
 import { rankPlayers } from '/shared/leaderboard.js';
 import { validateScanCandidate } from '/shared/scan-validator.js';
@@ -49,6 +49,8 @@ const calibLiveControls = document.getElementById('calibLiveControls');
 const prevHead = document.getElementById('prevHead');
 const prevShirt = document.getElementById('prevShirt');
 const prevPants = document.getElementById('prevPants');
+const prevPantsLabel = document.getElementById('prevPantsLabel');
+const calibScanPantsBtn = document.getElementById('calibScanPantsBtn');
 const calibRescanBtn = document.getElementById('calibRescanBtn');
 const calibConfirmBtn = document.getElementById('calibConfirmBtn');
 const calibCaptureBtn = document.getElementById('calibCaptureBtn');
@@ -61,6 +63,7 @@ const hpText = document.getElementById('hpText');
 const hpSegmentsEl = document.getElementById('hpSegments');
 const roomPill = document.getElementById('roomPill');
 const scorePill = document.getElementById('scorePill');
+const compassPill = document.getElementById('compassPill');
 const perfPill = document.getElementById('perfPill');
 const ammoNum = document.getElementById('ammoNum');
 const ammoPipsEl = document.getElementById('ammoPips');
@@ -173,6 +176,9 @@ const detector = new YoloPersonDetector({ inputSize: 256, confThreshold: 0.35 })
 const compass = new CompassTracker({
   emitIntervalMs: 250,
   onHeading: (headingDeg) => {
+    if (compassPill) {
+      compassPill.textContent = headingToCardinal(headingDeg);
+    }
     if (state.inGame && state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({ type: 'heading_update', headingDeg }));
     }
@@ -1339,6 +1345,10 @@ function enterArena() {
   crosshair.classList.remove('hidden');
   blasterRig.classList.remove('hidden');
   boxesBtn.classList.toggle('hidden', state.mode === 'drones');
+  compassPill.classList.toggle('hidden', state.mode !== 'pvp');
+  if (state.mode === 'pvp') {
+    compassPill.textContent = compass.headingDeg !== null ? headingToCardinal(compass.headingDeg) : 'COMPASS...';
+  }
   leaderboardBtn.classList.toggle('hidden', state.mode !== 'pvp');
   leaderboardOverlay.classList.add('hidden');
   setLobbyBusy(false);
@@ -1405,6 +1415,7 @@ soloAiBtn.addEventListener('click', async () => {
 
 createRoomBtn.addEventListener('click', async () => {
   sound.unlock();
+  compass.start();
   const ok = await prepareEngine({ needAi: true });
   if (!ok) return;
   state.mode = 'pvp';
@@ -1430,6 +1441,7 @@ async function joinRoomByCode(rawCode) {
   }
   roomCodeInput.value = code;
   sound.unlock();
+  compass.start();
   const ok = await prepareEngine({ needAi: true });
   if (!ok) return;
   state.mode = 'pvp';
@@ -1545,12 +1557,18 @@ function stopCalibLoop() {
   }
 }
 
-function setCalibUi(ok, msg) {
+function setCalibUi(ok, msg, scanType = null) {
   calibStatus.textContent = msg;
   calibStatus.classList.toggle('ok', ok);
   calibFrame.classList.toggle('verified', ok);
   calibCaptureBtn.disabled = !ok;
-  calibCaptureBtn.textContent = ok ? 'CAPTURE VERIFIED ZONES' : 'WAITING FOR FULL BODY...';
+  if (!ok) {
+    calibCaptureBtn.textContent = 'WAITING FOR PERSON...';
+  } else if (scanType === 'full') {
+    calibCaptureBtn.textContent = 'CAPTURE ALL 3 ZONES ✓';
+  } else {
+    calibCaptureBtn.textContent = 'CAPTURE HEAD + SHIRT ✓';
+  }
 }
 
 function startCalibLoop() {
@@ -1560,7 +1578,7 @@ function startCalibLoop() {
   calibConfirmCard.classList.add('hidden');
   calibFrame.classList.remove('hidden');
   calibLiveControls.classList.remove('hidden');
-  setCalibUi(false, 'Looking for full-body person...');
+  setCalibUi(false, 'Looking for person in camera...');
 
   const tick = async () => {
     if (!calibActive) return;
@@ -1569,7 +1587,13 @@ function startCalibLoop() {
     if (res) {
       const check = validateScanCandidate(res.boxes);
       verifiedScanResult = check.ok ? check : null;
-      setCalibUi(check.ok, check.message);
+      setCalibUi(check.ok, check.message, check.scanType);
+      // Show live sampled colors right on the lobby chips & frame while aiming
+      if (check.ok && check.signature) {
+        if (check.signature.head) swatchHead.style.background = rgbToCss(check.signature.head);
+        if (check.signature.shirt) swatchShirt.style.background = rgbToCss(check.signature.shirt);
+        if (check.signature.pants) swatchPants.style.background = rgbToCss(check.signature.pants);
+      }
     }
     calibTimer = setTimeout(tick, 280);
   };
@@ -1617,17 +1641,47 @@ calibCaptureBtn.addEventListener('click', () => {
     return;
   }
   stopCalibLoop();
-  pendingConfirmSig = verifiedScanResult.signature;
+  pendingConfirmSig = { ...verifiedScanResult.signature };
   prevHead.style.background = rgbToCss(pendingConfirmSig.head);
   prevShirt.style.background = rgbToCss(pendingConfirmSig.shirt);
-  prevPants.style.background = rgbToCss(pendingConfirmSig.pants);
+  if (pendingConfirmSig.pants) {
+    prevPants.style.background = rgbToCss(pendingConfirmSig.pants);
+    prevPantsLabel.textContent = 'PANTS';
+    calibScanPantsBtn.classList.add('hidden');
+  } else {
+    prevPants.style.background = 'repeating-linear-gradient(45deg,#1e293b,#1e293b 5px,#334155 5px,#334155 10px)';
+    prevPantsLabel.textContent = 'PANTS (SKIP)';
+    calibScanPantsBtn.classList.remove('hidden');
+  }
 
   calibFrame.classList.add('hidden');
   calibLiveControls.classList.add('hidden');
   calibConfirmCard.classList.remove('hidden');
-  calibStatus.textContent = 'Check your 3 zones below';
+  calibStatus.textContent = pendingConfirmSig.pants
+    ? 'All 3 zones verified — confirm below'
+    : 'Head + Shirt verified — confirm or add Pants';
   calibStatus.classList.add('ok');
   sound.playHit(true);
+});
+
+calibScanPantsBtn.addEventListener('click', async () => {
+  if (!pendingConfirmSig) return;
+  if (state.facingMode === 'user') {
+    state.facingMode = 'environment';
+    try { await startCamera(); } catch {}
+    calibScanPantsBtn.querySelector('span').textContent = 'TAP AGAIN WHILE POINTING AT PANTS';
+    calibStatus.textContent = 'Rear camera active — point down at your pants & tap button';
+    return;
+  }
+  const pantsRgb = sampleCenterPatchColor(videoEl);
+  if (pantsRgb) {
+    pendingConfirmSig.pants = pantsRgb;
+    prevPants.style.background = rgbToCss(pantsRgb);
+    prevPantsLabel.textContent = 'PANTS ✓';
+    calibScanPantsBtn.classList.add('hidden');
+    calibStatus.textContent = 'All 3 zones verified — tap LOOKS RIGHT ✓';
+    sound.playHit(true);
+  }
 });
 
 calibRescanBtn.addEventListener('click', () => {

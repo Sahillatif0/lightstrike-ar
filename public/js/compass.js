@@ -2,6 +2,15 @@
 // Normalizes iOS (webkitCompassHeading) and Android (deviceorientationabsolute / alpha)
 // into a consistent 0..360 deg clockwise-from-North heading.
 
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+export function headingToCardinal(deg) {
+  if (typeof deg !== 'number' || Number.isNaN(deg)) return '--';
+  const norm = ((deg % 360) + 360) % 360;
+  const idx = Math.round(norm / 45) % 8;
+  return `${CARDINALS[idx]} ${String(Math.round(norm)).padStart(3, '0')}°`;
+}
+
 export function extractCompassHeading(event) {
   if (!event) return null;
   if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {

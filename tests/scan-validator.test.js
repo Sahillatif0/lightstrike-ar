@@ -24,18 +24,20 @@ test('validateScanCandidate rejects low confidence detection', () => {
 
 test('validateScanCandidate rejects person standing too far away', () => {
   const res = validateScanCandidate([
-    { x1: 0.42, y1: 0.3, x2: 0.56, y2: 0.62, score: 0.85, signature: goodSig },
+    { x1: 0.44, y1: 0.35, x2: 0.56, y2: 0.58, score: 0.85, signature: goodSig },
   ]);
   assert.equal(res.ok, false);
   assert.equal(res.code, 'TOO_FAR');
 });
 
-test('validateScanCandidate rejects close-up selfie missing pants (PARTIAL_BODY)', () => {
+test('validateScanCandidate accepts arm-length selfie as VERIFIED_UPPER without blocking', () => {
   const res = validateScanCandidate([
-    { x1: 0.12, y1: 0.25, x2: 0.88, y2: 0.99, score: 0.88, signature: goodSig },
+    { x1: 0.12, y1: 0.25, x2: 0.88, y2: 0.99, score: 0.88, signature: { head: goodSig.head, shirt: goodSig.shirt, pants: null } },
   ]);
-  assert.equal(res.ok, false);
-  assert.equal(res.code, 'PARTIAL_BODY');
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 'VERIFIED_UPPER');
+  assert.equal(res.scanType, 'upper');
+  assert.equal(res.signature.pants, null);
 });
 
 test('validateScanCandidate rejects pitch-dark frames (TOO_DARK)', () => {
@@ -52,7 +54,8 @@ test('validateScanCandidate accepts verified full-body person and picks centered
   const mainPerson = { x1: 0.32, y1: 0.08, x2: 0.68, y2: 0.91, score: 0.91, signature: goodSig };
   const res = validateScanCandidate([bgPerson, mainPerson]);
   assert.equal(res.ok, true);
-  assert.equal(res.code, 'VERIFIED');
+  assert.equal(res.code, 'VERIFIED_FULL');
+  assert.equal(res.scanType, 'full');
   assert.deepEqual(res.signature.shirt, goodSig.shirt);
   assert.deepEqual(res.signature.pants, goodSig.pants);
 });
