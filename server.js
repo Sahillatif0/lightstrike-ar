@@ -3,6 +3,7 @@ import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
@@ -103,15 +104,31 @@ function serveStatic(req, res) {
 
     const ext = path.extname(filePath).toLowerCase();
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
+    const acceptEnc = String(req.headers['accept-encoding'] || '');
+    const compressible = ['.html', '.css', '.js', '.mjs', '.json', '.wasm', '.onnx', '.svg'].includes(ext);
+    const useGzip = req.method !== 'HEAD' && compressible && acceptEnc.includes('gzip');
+
     const headers = {
       'Content-Type': mime,
-      'Content-Length': stat.size,
       'Cache-Control': ext === '.onnx' || ext === '.wasm'
         ? 'public, max-age=604800'
         : 'no-cache',
+      'X-Raw-Size': String(stat.size),
     };
-    res.writeHead(200, headers);
-    fs.createReadStream(filePath).pipe(res);
+
+    if (useGzip) {
+      headers['Content-Encoding'] = 'gzip';
+      res.writeHead(200, headers);
+      fs.createReadStream(filePath).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+    } else {
+      headers['Content-Length'] = stat.size;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        fs.createReadStream(filePath).pipe(res);
+      }
+    }
   });
 }
 

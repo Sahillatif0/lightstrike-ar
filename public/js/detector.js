@@ -35,27 +35,82 @@ export class YoloPersonDetector {
     }
   }
 
+  async _fetchModelWithProgress(onStatus) {
+    const resp = await fetch(this.modelUrl);
+    if (!resp.ok) {
+      throw new Error(`Model download failed (HTTP ${resp.status})`);
+    }
+    const total = Number(resp.headers.get('X-Raw-Size') || resp.headers.get('Content-Length') || 11289250);
+    if (!resp.body || !resp.body.getReader) {
+      onStatus?.('Downloading YOLO11n model...');
+      return new Uint8Array(await resp.arrayBuffer());
+    }
+
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    let lastUiUpdate = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      const now = performance.now();
+      if (now - lastUiUpdate > 150) {
+        lastUiUpdate = now;
+        const pct = Math.min(99, Math.round((received / total) * 100));
+        const mb = (received / (1024 * 1024)).toFixed(1);
+        const totalMb = (total / (1024 * 1024)).toFixed(1);
+        onStatus?.(`Downloading YOLO11n: ${pct}% (${mb} / ${totalMb} MB)...`);
+      }
+    }
+
+    const merged = new Uint8Array(received);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return merged;
+  }
+
   async init(onStatus) {
     const ort = window.ort;
     if (!ort) {
       throw new Error('onnxruntime-web failed to load');
     }
 
-    // Serve WASM files locally from /ort/ so it works offline on LAN hotspots
-    ort.env.wasm.wasmPaths = '/ort/';
+    // Use fast Brotli-compressed CDN for the 14MB WASM runtime when online,
+    // avoiding slow free-tunnel bottlenecks; falls back to local /ort/ if needed.
+    const cdnWasm = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+    ort.env.wasm.wasmPaths = navigator.onLine ? cdnWasm : '/ort/';
     // Single-threaded WASM avoids SharedArrayBuffer / COOP-COEP requirements & keeps RAM low
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.simd = true;
+    ort.env.wasm.proxy = false;
 
-    onStatus?.('Loading YOLO11n model (11 MB, cached locally)...');
+    const modelBytes = await this._fetchModelWithProgress(onStatus);
 
-    const providers = ['wasm'];
-    this.session = await ort.InferenceSession.create(this.modelUrl, {
-      executionProviders: providers,
+    onStatus?.('Initializing ONNX WASM engine...');
+    const sessionOpts = {
+      executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',
       enableMemPattern: true,
       enableCpuMemArena: true,
-    });
+    };
+
+    try {
+      this.session = await ort.InferenceSession.create(modelBytes, sessionOpts);
+    } catch (cdnErr) {
+      if (ort.env.wasm.wasmPaths !== '/ort/') {
+        onStatus?.('CDN fallback: loading local WASM engine...');
+        ort.env.wasm.wasmPaths = '/ort/';
+        this.session = await ort.InferenceSession.create(modelBytes, sessionOpts);
+      } else {
+        throw cdnErr;
+      }
+    }
 
     this.inputName = this.session.inputNames[0] || 'images';
     this.outputName = this.session.outputNames[0] || 'output0';
