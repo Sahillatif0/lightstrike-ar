@@ -1,5 +1,8 @@
 import { YoloPersonDetector } from './detector.js';
 import { sound } from './sound.js';
+import { sampleCalibrationSignature, rgbToCss, formatMatchReason } from './multizone.js';
+import { CompassTracker } from './compass.js';
+import { matchTargetPlayer } from '/shared/color-math.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -30,6 +33,16 @@ const droneModeBtn = document.getElementById('droneModeBtn');
 const createRoomBtn = document.getElementById('createRoomBtn');
 const joinRoomBtn = document.getElementById('joinRoomBtn');
 const soloAiBtn = document.getElementById('soloAiBtn');
+const scanOutfitBtn = document.getElementById('scanOutfitBtn');
+const scanStatusHint = document.getElementById('scanStatusHint');
+const swatchHead = document.getElementById('swatchHead');
+const swatchShirt = document.getElementById('swatchShirt');
+const swatchPants = document.getElementById('swatchPants');
+const calibOverlay = document.getElementById('calibOverlay');
+const calibCaptureBtn = document.getElementById('calibCaptureBtn');
+const calibCancelBtn = document.getElementById('calibCancelBtn');
+const calibFlipBtn = document.getElementById('calibFlipBtn');
+const pvpRoster = document.getElementById('pvpRoster');
 
 const playerLabel = document.getElementById('playerLabel');
 const hpText = document.getElementById('hpText');
@@ -158,6 +171,7 @@ const state = {
   ws: null,
   roomCode: null,
   roomPlayers: [],
+  mySignature: null,
 
   // Detection & VFX
   lastBoxes: [],
@@ -1187,7 +1201,11 @@ createRoomBtn.addEventListener('click', async () => {
   setStatus('Creating multiplayer room...');
   try {
     const ws = await connectWs();
-    ws.send(JSON.stringify({ type: 'create_room', name: state.playerName }));
+    ws.send(JSON.stringify({
+      type: 'create_room',
+      name: state.playerName,
+      signature: state.mySignature,
+    }));
   } catch (err) {
     setStatus(err.message);
     setLobbyBusy(false);
@@ -1207,10 +1225,68 @@ joinRoomBtn.addEventListener('click', async () => {
   setStatus(`Joining room ${code}...`);
   try {
     const ws = await connectWs();
-    ws.send(JSON.stringify({ type: 'join_room', code, name: state.playerName }));
+    ws.send(JSON.stringify({
+      type: 'join_room',
+      code,
+      name: state.playerName,
+      signature: state.mySignature,
+    }));
   } catch (err) {
     setStatus(err.message);
     setLobbyBusy(false);
+  }
+});
+
+// 1-Tap Multi-Zone Outfit Calibration
+function applyCalibratedSwatches(sig) {
+  if (!sig) return;
+  state.mySignature = sig;
+  if (sig.head) swatchHead.style.background = rgbToCss(sig.head);
+  if (sig.shirt) swatchShirt.style.background = rgbToCss(sig.shirt);
+  if (sig.pants) swatchPants.style.background = rgbToCss(sig.pants);
+  scanOutfitBtn.classList.add('calibrated');
+  scanStatusHint.textContent = '3-Zone Signature Locked ✓';
+}
+
+scanOutfitBtn.addEventListener('click', async () => {
+  sound.unlock();
+  setStatus('Opening camera for 3-zone outfit scan...');
+  try {
+    state.facingMode = 'user';
+    await startCamera();
+    lobbyOverlay.classList.add('hidden');
+    calibOverlay.classList.remove('hidden');
+  } catch (err) {
+    setStatus(`Camera error: ${err.message || err}`);
+  }
+});
+
+calibFlipBtn.addEventListener('click', async () => {
+  state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+  try { await startCamera(); } catch {}
+});
+
+calibCancelBtn.addEventListener('click', () => {
+  calibOverlay.classList.add('hidden');
+  lobbyOverlay.classList.remove('hidden');
+  state.facingMode = 'environment';
+  setStatus('Outfit scan cancelled.');
+});
+
+calibCaptureBtn.addEventListener('click', () => {
+  const sig = sampleCalibrationSignature(videoEl);
+  if (!sig) {
+    setStatus('Could not sample camera frame. Try again.');
+    return;
+  }
+  applyCalibratedSwatches(sig);
+  sound.playHit(true);
+  calibOverlay.classList.add('hidden');
+  lobbyOverlay.classList.remove('hidden');
+  state.facingMode = 'environment';
+  setStatus('3-Zone outfit scanned! Ready for 3+ player PvP.');
+  if (state.ws && state.ws.readyState === 1) {
+    state.ws.send(JSON.stringify({ type: 'set_signature', signature: sig }));
   }
 });
 
