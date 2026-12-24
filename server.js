@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
+import { matchTargetPlayer } from './shared/color-math.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -203,14 +204,6 @@ function serializeRoom(room) {
   };
 }
 
-function colorDistanceSq(a, b) {
-  if (!a || !b) return Infinity;
-  const dr = a[0] - b[0];
-  const dg = a[1] - b[1];
-  const db = a[2] - b[2];
-  return dr * dr + dg * dg + db * db;
-}
-
 function attachWebSocket(server) {
   const wss = new WebSocketServer({ server });
 
@@ -309,18 +302,13 @@ function attachWebSocket(server) {
         );
         if (enemies.length === 0) return;
 
-        // Pick best matching enemy: in 1v1 it's automatic; in 3+ players match closest calibrated shirt RGB if available
-        let target = enemies[0];
-        if (enemies.length > 1 && Array.isArray(msg.targetRgb)) {
-          let bestDist = Infinity;
-          for (const e of enemies) {
-            const d = colorDistanceSq(msg.targetRgb, e.shirtRgb);
-            if (d < bestDist) {
-              bestDist = d;
-              target = e;
-            }
-          }
-        }
+        // Match opponent using multi-zone visual signature (head/shirt/pants) + compass tie-breaker
+        const shotSig = sanitizeSignature(msg.signature) || (sanitizeRgb(msg.targetRgb) ? { shirt: sanitizeRgb(msg.targetRgb) } : null);
+        const shooterHeading = typeof msg.shooterHeading === 'number' && Number.isFinite(msg.shooterHeading)
+          ? ((msg.shooterHeading % 360) + 360) % 360
+          : shooter.headingDeg;
+        const match = matchTargetPlayer(shotSig, shooterHeading, enemies);
+        const target = match.target || enemies[0];
 
         const isHeadshot = Boolean(msg.isHeadshot);
         const damage = isHeadshot ? 50 : 25;
