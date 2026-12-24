@@ -222,20 +222,36 @@
     </div>
   </div>
 
-  <!-- 1-Tap Multi-Zone Outfit Calibration Modal -->
+  <!-- 1-Tap YOLO11n-Verified Multi-Zone Outfit Calibration Modal -->
   <div id="calibOverlay" class="calib-overlay hidden">
     <div class="calib-header">
-      <div class="calib-title">MULTI-ZONE OUTFIT SCAN</div>
-      <div class="calib-sub">Align yourself (or have a friend point at you) inside the frame</div>
+      <div class="calib-title">YOLO11n OUTFIT VERIFICATION</div>
+      <div id="calibStatus" class="calib-status warn">Loading YOLO11n verifier...</div>
     </div>
-    <div class="calib-frame" aria-hidden="true">
+
+    <div id="calibFrame" class="calib-frame" aria-hidden="true">
       <div class="calib-band band-head"><span>HEAD / HAIR</span></div>
       <div class="calib-band band-shirt"><span>SHIRT / TORSO</span></div>
       <div class="calib-band band-pants"><span>PANTS / LEGS</span></div>
     </div>
-    <div class="calib-controls">
+
+    <!-- Confirm Preview Card (shown after verified capture) -->
+    <div id="calibConfirmCard" class="calib-confirm hidden">
+      <div class="calib-confirm-title">VERIFY YOUR 3 SCANNED ZONES</div>
+      <div class="calib-preview-grid">
+        <div class="preview-zone"><i id="prevHead"></i><strong>HEAD</strong></div>
+        <div class="preview-zone"><i id="prevShirt"></i><strong>SHIRT</strong></div>
+        <div class="preview-zone"><i id="prevPants"></i><strong>PANTS</strong></div>
+      </div>
+      <div class="calib-confirm-actions">
+        <button id="calibRescanBtn" class="btn-join" type="button">RE-SCAN</button>
+        <button id="calibConfirmBtn" class="btn-hero" type="button">LOOKS RIGHT ✓</button>
+      </div>
+    </div>
+
+    <div id="calibLiveControls" class="calib-controls">
       <button id="calibCancelBtn" class="btn-join" type="button">CANCEL</button>
-      <button id="calibCaptureBtn" class="btn-hero" type="button">CAPTURE 3 ZONES</button>
+      <button id="calibCaptureBtn" class="btn-hero" type="button" disabled>WAITING FOR PERSON...</button>
       <button id="calibFlipBtn" class="btn-join" type="button">FLIP</button>
     </div>
   </div>

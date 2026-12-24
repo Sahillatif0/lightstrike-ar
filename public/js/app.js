@@ -4,6 +4,7 @@ import { sampleCalibrationSignature, rgbToCss, formatMatchReason } from './multi
 import { CompassTracker } from './compass.js';
 import { matchTargetPlayer } from '/shared/color-math.js';
 import { rankPlayers } from '/shared/leaderboard.js';
+import { validateScanCandidate } from '/shared/scan-validator.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -40,6 +41,15 @@ const swatchHead = document.getElementById('swatchHead');
 const swatchShirt = document.getElementById('swatchShirt');
 const swatchPants = document.getElementById('swatchPants');
 const calibOverlay = document.getElementById('calibOverlay');
+const calibStatus = document.getElementById('calibStatus');
+const calibFrame = document.getElementById('calibFrame');
+const calibConfirmCard = document.getElementById('calibConfirmCard');
+const calibLiveControls = document.getElementById('calibLiveControls');
+const prevHead = document.getElementById('prevHead');
+const prevShirt = document.getElementById('prevShirt');
+const prevPants = document.getElementById('prevPants');
+const calibRescanBtn = document.getElementById('calibRescanBtn');
+const calibConfirmBtn = document.getElementById('calibConfirmBtn');
 const calibCaptureBtn = document.getElementById('calibCaptureBtn');
 const calibCancelBtn = document.getElementById('calibCancelBtn');
 const calibFlipBtn = document.getElementById('calibFlipBtn');
@@ -1405,7 +1415,12 @@ joinRoomBtn.addEventListener('click', async () => {
   }
 });
 
-// 1-Tap Multi-Zone Outfit Calibration
+// 1-Tap YOLO11n-Verified Multi-Zone Outfit Calibration
+let calibActive = false;
+let calibTimer = null;
+let verifiedScanResult = null;
+let pendingConfirmSig = null;
+
 function applyCalibratedSwatches(sig) {
   if (!sig) return;
   state.mySignature = sig;
@@ -1413,19 +1428,67 @@ function applyCalibratedSwatches(sig) {
   if (sig.shirt) swatchShirt.style.background = rgbToCss(sig.shirt);
   if (sig.pants) swatchPants.style.background = rgbToCss(sig.pants);
   scanOutfitBtn.classList.add('calibrated');
-  scanStatusHint.textContent = '3-Zone Signature Locked ✓';
+  scanStatusHint.textContent = 'YOLO11n Verified ✓';
+}
+
+function stopCalibLoop() {
+  calibActive = false;
+  if (calibTimer) {
+    clearTimeout(calibTimer);
+    calibTimer = null;
+  }
+}
+
+function setCalibUi(ok, msg) {
+  calibStatus.textContent = msg;
+  calibStatus.classList.toggle('ok', ok);
+  calibFrame.classList.toggle('verified', ok);
+  calibCaptureBtn.disabled = !ok;
+  calibCaptureBtn.textContent = ok ? 'CAPTURE VERIFIED ZONES' : 'WAITING FOR FULL BODY...';
+}
+
+function startCalibLoop() {
+  stopCalibLoop();
+  calibActive = true;
+  verifiedScanResult = null;
+  calibConfirmCard.classList.add('hidden');
+  calibFrame.classList.remove('hidden');
+  calibLiveControls.classList.remove('hidden');
+  setCalibUi(false, 'Looking for full-body person...');
+
+  const tick = async () => {
+    if (!calibActive) return;
+    const res = await detector.detect(videoEl);
+    if (!calibActive) return;
+    if (res) {
+      const check = validateScanCandidate(res.boxes);
+      verifiedScanResult = check.ok ? check : null;
+      setCalibUi(check.ok, check.message);
+    }
+    calibTimer = setTimeout(tick, 280);
+  };
+  tick();
 }
 
 scanOutfitBtn.addEventListener('click', async () => {
   sound.unlock();
-  setStatus('Opening camera for 3-zone outfit scan...');
+  setStatus('Opening camera & loading YOLO11n verifier...');
   try {
     state.facingMode = 'user';
     await startCamera();
     lobbyOverlay.classList.add('hidden');
     calibOverlay.classList.remove('hidden');
+    setCalibUi(false, 'Loading YOLO11n verifier...');
+
+    if (!detector.ready) {
+      detector.setInputSize(Number(inputSizeSelect.value));
+      await detector.init((s) => setCalibUi(false, s));
+    }
+    startCalibLoop();
   } catch (err) {
-    setStatus(`Camera error: ${err.message || err}`);
+    calibOverlay.classList.add('hidden');
+    lobbyOverlay.classList.remove('hidden');
+    setStatus(`Scan error: ${err.message || err}`);
   }
 });
 
@@ -1435,6 +1498,7 @@ calibFlipBtn.addEventListener('click', async () => {
 });
 
 calibCancelBtn.addEventListener('click', () => {
+  stopCalibLoop();
   calibOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
@@ -1442,19 +1506,39 @@ calibCancelBtn.addEventListener('click', () => {
 });
 
 calibCaptureBtn.addEventListener('click', () => {
-  const sig = sampleCalibrationSignature(videoEl);
-  if (!sig) {
-    setStatus('Could not sample camera frame. Try again.');
+  if (!verifiedScanResult || !verifiedScanResult.ok) {
+    sound.playEmpty();
     return;
   }
-  applyCalibratedSwatches(sig);
+  stopCalibLoop();
+  pendingConfirmSig = verifiedScanResult.signature;
+  prevHead.style.background = rgbToCss(pendingConfirmSig.head);
+  prevShirt.style.background = rgbToCss(pendingConfirmSig.shirt);
+  prevPants.style.background = rgbToCss(pendingConfirmSig.pants);
+
+  calibFrame.classList.add('hidden');
+  calibLiveControls.classList.add('hidden');
+  calibConfirmCard.classList.remove('hidden');
+  calibStatus.textContent = 'Check your 3 zones below';
+  calibStatus.classList.add('ok');
+  sound.playHit(true);
+});
+
+calibRescanBtn.addEventListener('click', () => {
+  pendingConfirmSig = null;
+  startCalibLoop();
+});
+
+calibConfirmBtn.addEventListener('click', () => {
+  if (!pendingConfirmSig) return;
+  applyCalibratedSwatches(pendingConfirmSig);
   sound.playHit(true);
   calibOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
-  setStatus('3-Zone outfit scanned! Ready for 3+ player PvP.');
+  setStatus('YOLO11n 3-zone outfit verified & locked!');
   if (state.ws && state.ws.readyState === 1) {
-    state.ws.send(JSON.stringify({ type: 'set_signature', signature: sig }));
+    state.ws.send(JSON.stringify({ type: 'set_signature', signature: pendingConfirmSig }));
   }
 });
 
