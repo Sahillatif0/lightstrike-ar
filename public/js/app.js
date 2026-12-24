@@ -94,6 +94,10 @@ const state = {
   lasers: [],
   sparks: [],
   popups: [],
+  recoil: 0,
+  lastFireMs: 0,
+  firingHeld: false,
+  fireInterval: null,
 
   // 3D World-Anchored Solo Drones (Gyro + Step-Forward AR without ARCore)
   drones: [],
@@ -436,6 +440,9 @@ function reloadAmmo() {
 
 async function handleFire() {
   if (!state.inGame || !state.alive || state.reloading) return;
+  const now = performance.now();
+  if (now - state.lastFireMs < 155) return; // smooth 6.4 shots/sec cadence
+  state.lastFireMs = now;
   sound.unlock();
 
   if (state.ammo <= 0) {
@@ -445,15 +452,9 @@ async function handleFire() {
   }
 
   state.ammo -= 1;
+  state.recoil = 1.0; // spring-driven in requestAnimationFrame for silky 60fps recoil
   sound.playLaser();
   updateHud();
-
-  crosshair.classList.add('recoil');
-  blasterRig.classList.add('recoil');
-  setTimeout(() => {
-    crosshair.classList.remove('recoil');
-    blasterRig.classList.remove('recoil');
-  }, 95);
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -582,6 +583,20 @@ function renderLoop(now) {
   ctx.clearRect(0, 0, vw, vh);
 
   if (state.inGame) {
+    // 0. Smooth 60 FPS Spring-Damped Blaster & Crosshair Recoil (zero setTimeout jitter)
+    if (state.recoil > 0.005) {
+      state.recoil = Math.max(0, state.recoil - dt * 8.5);
+      const r = state.recoil;
+      blasterRig.style.animation = 'none';
+      blasterRig.style.transform = `translate3d(${(r * 10).toFixed(1)}px, ${(r * 22).toFixed(1)}px, 0) rotate(${(r * 6.5).toFixed(2)}deg) scale(${(1 + r * 0.04).toFixed(3)})`;
+      blasterRig.classList.toggle('recoil', r > 0.45);
+      crosshair.style.transform = `translate(-50%, -50%) scale(${(1 + r * 0.24).toFixed(3)})`;
+    } else if (blasterRig.style.transform) {
+      blasterRig.style.transform = '';
+      blasterRig.style.animation = '';
+      blasterRig.classList.remove('recoil');
+      crosshair.style.transform = '';
+    }
     // 1. Tactical Target Brackets + Warm Amber Headshot Zone
     if (state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
       for (const b of state.lastBoxes) {
@@ -608,19 +623,15 @@ function renderLoop(now) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Glowing electric cyan corner brackets
-        ctx.save();
+        // Glowing electric cyan corner brackets (zero shadowBlur for 60 FPS mobile)
         ctx.strokeStyle = '#22d3ee';
         ctx.lineWidth = 2.6;
-        ctx.shadowColor = 'rgba(34, 211, 238, 0.75)';
-        ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.moveTo(sb.sx1, sb.sy1 + corner); ctx.lineTo(sb.sx1, sb.sy1); ctx.lineTo(sb.sx1 + corner, sb.sy1);
         ctx.moveTo(sb.sx2 - corner, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1); ctx.lineTo(sb.sx2, sb.sy1 + corner);
         ctx.moveTo(sb.sx1, sb.sy2 - corner); ctx.lineTo(sb.sx1, sb.sy2); ctx.lineTo(sb.sx1 + corner, sb.sy2);
         ctx.moveTo(sb.sx2 - corner, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2); ctx.lineTo(sb.sx2, sb.sy2 - corner);
         ctx.stroke();
-        ctx.restore();
 
         // Compact floating LOCKED badge
         const tag = `LOCKED ${Math.round(b.score * 100)}%`;
@@ -712,8 +723,6 @@ function renderLoop(now) {
         // Outer rotating rotor ring
         ctx.strokeStyle = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
         ctx.lineWidth = Math.max(2, r * 0.08);
-        ctx.shadowColor = d.hp <= 25 ? '#ffb020' : '#ff3b5c';
-        ctx.shadowBlur = 14;
         ctx.beginPath();
         ctx.arc(0, 0, r, d.pulse, d.pulse + Math.PI * 1.45);
         ctx.stroke();
@@ -766,44 +775,52 @@ function renderLoop(now) {
       }
     }
 
-    // 3. Laser Beams
+    // 3. Laser Beams (Zero shadowBlur — fast multi-pass glow for locked 60 FPS on mobile)
     for (let i = state.lasers.length - 1; i >= 0; i--) {
       const l = state.lasers[i];
-      l.alpha -= dt * 5.8;
+      l.alpha -= dt * 6.5;
       if (l.alpha <= 0) {
         state.lasers.splice(i, 1);
         continue;
       }
       ctx.save();
-      ctx.globalAlpha = l.alpha;
-      ctx.shadowColor = l.hit ? '#ffb020' : '#22d3ee';
-      ctx.shadowBlur = 16;
-
-      ctx.strokeStyle = l.hit ? '#38bdf8' : '#22d3ee';
-      ctx.lineWidth = 8 * l.alpha;
       ctx.lineCap = 'round';
+
+      // Soft outer halo
+      ctx.globalAlpha = l.alpha * 0.28;
+      ctx.strokeStyle = l.hit ? '#ffb020' : '#22d3ee';
+      ctx.lineWidth = 16 * l.alpha;
       ctx.beginPath();
       ctx.moveTo(l.x1, l.y1);
       ctx.lineTo(l.x2, l.y2);
       ctx.stroke();
 
+      // Mid plasma beam
+      ctx.globalAlpha = l.alpha * 0.85;
+      ctx.strokeStyle = l.hit ? '#38bdf8' : '#22d3ee';
+      ctx.lineWidth = 6.5 * l.alpha;
+      ctx.beginPath();
+      ctx.moveTo(l.x1, l.y1);
+      ctx.lineTo(l.x2, l.y2);
+      ctx.stroke();
+
+      // Bright white core
+      ctx.globalAlpha = l.alpha;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.8 * l.alpha;
+      ctx.lineWidth = 2.4 * l.alpha;
       ctx.beginPath();
       ctx.moveTo(l.x1, l.y1);
       ctx.lineTo(l.x2, l.y2);
       ctx.stroke();
 
-      // Impact flash
-      const rad = (1 - l.alpha) * 26 + 8;
-      const g = ctx.createRadialGradient(l.x2, l.y2, 1, l.x2, l.y2, rad);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.45, l.hit ? 'rgba(255, 176, 32, 0.8)' : 'rgba(34, 211, 238, 0.75)');
-      g.addColorStop(1, 'transparent');
-      ctx.fillStyle = g;
+      // Impact ring
+      const rad = (1 - l.alpha) * 24 + 8;
+      ctx.globalAlpha = l.alpha * 0.85;
+      ctx.strokeStyle = l.hit ? '#ffb020' : '#22d3ee';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(l.x2, l.y2, rad, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -967,10 +984,27 @@ joinRoomBtn.addEventListener('click', async () => {
   }
 });
 
+function stopAutoFire() {
+  state.firingHeld = false;
+  if (state.fireInterval) {
+    clearInterval(state.fireInterval);
+    state.fireInterval = null;
+  }
+}
+
 fireBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   handleFire();
+  stopAutoFire();
+  state.firingHeld = true;
+  state.fireInterval = setInterval(() => {
+    if (state.firingHeld && state.inGame) handleFire();
+    else stopAutoFire();
+  }, 170);
 });
+fireBtn.addEventListener('pointerup', stopAutoFire);
+fireBtn.addEventListener('pointercancel', stopAutoFire);
+fireBtn.addEventListener('pointerleave', stopAutoFire);
 
 reloadBtn.addEventListener('click', reloadAmmo);
 
