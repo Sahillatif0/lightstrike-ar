@@ -1,0 +1,15 @@
+{
+  "name": "lightstrike-yolo11n",
+  "version": "1.0.0",
+  "description": "Lightweight camera AR laser tag game powered by YOLO11n (no ARKit/ARCore required)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test:model": "node scripts/verify-model.js"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.21.0",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.18.0"
+  }
+}
