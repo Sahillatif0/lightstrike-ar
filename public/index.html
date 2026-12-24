@@ -14,6 +14,16 @@
   <canvas id="fxCanvas"></canvas>
   <!-- Hit Damage Vignette -->
   <div id="damageFlash"></div>
+  <!-- PUBG 2x Scope ADS Vignette -->
+  <div id="scopeVignette" class="hidden" aria-hidden="true">
+    <div class="scope-ring"></div>
+    <span class="scope-tag">2.0X HOLO</span>
+  </div>
+  <!-- PUBG First-Aid Medkit Channeling Ring -->
+  <div id="healProgress" class="heal-progress hidden" aria-hidden="true">
+    <div class="heal-bar-track"><div id="healBarFill" class="heal-bar-fill"></div></div>
+    <span id="healText">HEALING... 3.0s</span>
+  </div>
 
   <!-- Zero-Filter Lightweight First-Person Plasma Blaster -->
   <div id="blasterRig" class="hidden" aria-hidden="true">
@@ -84,6 +94,12 @@
 
   <!-- Live PvP Roster & Outfit Swatches -->
   <div id="pvpRoster" class="pvp-roster hidden"></div>
+
+  <!-- PUBG-Style Top Horizontal Scrolling Compass Tape (PvP) -->
+  <div id="compassTapeWrap" class="compass-tape-wrap hidden" aria-hidden="true">
+    <div class="compass-needle">▼</div>
+    <div id="compassTape" class="compass-tape"></div>
+  </div>
 
   <!-- In-Game Tactical HUD -->
   <div id="hud" class="hidden">
@@ -169,17 +185,57 @@
       </div>
     </div>
 
-    <!-- Bottom Thumb Controls -->
-    <div class="hud-bottom">
-      <div class="ammo-module">
+    <!-- Customizable PUBG Controls Layer (every control is freely draggable & resizable!) -->
+    <div id="controlsLayer" class="controls-layer">
+      <!-- Reload & Ammo Module -->
+      <div id="reloadControl" class="ctrl-item ammo-module" data-control="reload">
         <div class="ammo-readout">
           <span id="ammoNum">12</span><span class="ammo-slash">/ 12</span>
         </div>
         <div id="ammoPips" class="ammo-pips"></div>
-        <button id="reloadBtn" class="reload-btn">RELOAD</button>
+        <button id="reloadBtn" class="reload-btn" type="button">RELOAD</button>
       </div>
 
-      <button id="fireBtn" aria-label="Fire">
+      <!-- PUBG Fire Mode Switch (AUTO / BURST / SINGLE) -->
+      <button id="fireModeBtn" class="ctrl-item pubg-pill-btn" data-control="fireMode" type="button">
+        <span class="pill-sub">MODE</span>
+        <strong id="fireModeText">AUTO</strong>
+      </button>
+
+      <!-- PUBG First Aid Medkit Button -->
+      <button id="medkitBtn" class="ctrl-item pubg-circle-ctrl medkit-ctrl" data-control="medkit" type="button" title="First Aid Kit (+50 HP)">
+        <span class="med-plus">+</span>
+        <span class="ctrl-mini-lbl">HEAL</span>
+        <span id="medkitCount" class="med-badge">1</span>
+      </button>
+
+      <!-- PUBG 2x Scope / ADS Zoom Button -->
+      <button id="scopeBtn" class="ctrl-item pubg-circle-ctrl scope-ctrl" data-control="scope" type="button" title="Toggle 2x Scope">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="8"/>
+          <line x1="12" y1="2" x2="12" y2="6"/>
+          <line x1="12" y1="18" x2="12" y2="22"/>
+          <line x1="2" y1="12" x2="6" y2="12"/>
+          <line x1="18" y1="12" x2="22" y2="12"/>
+          <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
+        </svg>
+        <span id="scopeBtnLabel" class="ctrl-mini-lbl">2X</span>
+      </button>
+
+      <!-- Left Fire Button (Classic PUBG 3-Finger Claw!) -->
+      <button id="fireLeftBtn" class="ctrl-item fire-trigger fire-left" data-control="fireLeft" type="button" aria-label="Left Fire">
+        <span class="fire-ring"></span>
+        <span class="fire-core">
+          <svg class="fire-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="7"/>
+            <polygon points="13 7 9.5 12.5 12.5 12.5 11 17 14.5 11.5 11.5 11.5 13 7" fill="currentColor" stroke="none"/>
+          </svg>
+          <span class="fire-label">FIRE</span>
+        </span>
+      </button>
+
+      <!-- Right Main Fire Button -->
+      <button id="fireBtn" class="ctrl-item fire-trigger" data-control="fireRight" type="button" aria-label="Fire">
         <span class="fire-ring"></span>
         <span class="fire-core">
           <svg class="fire-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -193,6 +249,42 @@
           <span class="fire-label">FIRE</span>
         </span>
       </button>
+    </div>
+  </div>
+
+  <!-- PUBG Customize Controls Editor Toolbar -->
+  <div id="controlsEditorBar" class="editor-bar hidden">
+    <div class="editor-top">
+      <div>
+        <div class="editor-kicker">PUBG LAYOUT CUSTOMIZER</div>
+        <strong id="editorSelectedLabel">TAP A BUTTON TO EDIT</strong>
+      </div>
+      <div class="editor-top-btns">
+        <button id="editorResetBtn" class="btn-join" type="button">RESET</button>
+        <button id="editorSaveBtn" class="btn-hero" type="button">SAVE</button>
+      </div>
+    </div>
+
+    <div class="preset-row">
+      <button class="preset-chip" data-preset="classic" type="button">2-Thumb</button>
+      <button class="preset-chip" data-preset="claw3" type="button">3-Finger Claw</button>
+      <button class="preset-chip" data-preset="lefthand" type="button">Left-Hand</button>
+    </div>
+
+    <div class="slider-grid">
+      <label class="slider-item">
+        <span>SIZE <b id="editorSizeVal">100%</b></span>
+        <input id="editorSizeSlider" type="range" min="60" max="160" step="5" value="100" />
+      </label>
+      <label class="slider-item">
+        <span>OPACITY <b id="editorOpacityVal">95%</b></span>
+        <input id="editorOpacitySlider" type="range" min="25" max="100" step="5" value="95" />
+      </label>
+    </div>
+
+    <div class="editor-vis-row">
+      <span class="editor-hint">Drag any button to move it</span>
+      <button id="editorToggleVisBtn" class="btn-scan-mini" type="button">HIDE BUTTON</button>
     </div>
   </div>
 
@@ -227,6 +319,7 @@
       <div id="lbRows" class="lb-rows"></div>
       <div class="lb-tools">
         <button id="lbRescanBtn" class="btn-scan-mini" type="button">RE-SCAN OUTFIT</button>
+        <button id="lbControlsBtn" class="btn-scan-mini" type="button">CUSTOM CONTROLS</button>
         <button id="lbTeamBtn" class="btn-scan-mini hidden" type="button">SWITCH TEAM</button>
       </div>
       <div class="lb-footer">
@@ -432,6 +525,12 @@
           </button>
         </div>
       </section>
+
+      <!-- Customize Controls Shortcut Button (PUBG Style) -->
+      <button id="openControlsBtn" class="controls-entry-btn" type="button">
+        <span>⚙ CUSTOMIZE CONTROLS &amp; BUTTON SIZES</span>
+        <small>Drag, Resize, 3-Finger Claw, 2x Scope</small>
+      </button>
 
       <!-- Collapsible Lite Settings -->
       <details class="settings-drawer">

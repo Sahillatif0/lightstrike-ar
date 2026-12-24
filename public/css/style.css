@@ -38,9 +38,131 @@ html, body {
   object-fit: cover;
   background: #000;
   z-index: 1;
+  transition: transform 0.14s ease-out;
 }
 #camera.mirrored {
   transform: scaleX(-1);
+}
+#camera.scoped {
+  transform: scale(1.75);
+}
+#camera.mirrored.scoped {
+  transform: scaleX(-1) scale(1.75);
+}
+
+/* PUBG 2x Scope Overlay */
+#scopeVignette {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 36%, rgba(4, 8, 17, 0.82) 72%);
+  display: grid;
+  place-items: center;
+}
+.scope-ring {
+  width: min(74vw, 310px);
+  height: min(74vw, 310px);
+  border-radius: 50%;
+  border: 2px solid rgba(34, 211, 238, 0.72);
+  box-shadow: inset 0 0 28px rgba(34, 211, 238, 0.18);
+}
+.scope-tag {
+  position: fixed;
+  top: calc(50% - min(37vw, 155px) - 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+  background: rgba(9, 14, 24, 0.85);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+/* PUBG First-Aid Medkit Healing Progress */
+.heal-progress {
+  position: fixed;
+  top: calc(50% + 72px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  background: rgba(9, 14, 24, 0.9);
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  border-radius: 10px;
+  padding: 7px 12px;
+  width: 170px;
+  text-align: center;
+  pointer-events: none;
+}
+.heal-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+.heal-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--emerald), var(--cyan));
+}
+.heal-progress span {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--emerald);
+  letter-spacing: 0.08em;
+}
+
+/* PUBG Horizontal Top Compass Tape */
+.compass-tape-wrap {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(56vw, 220px);
+  height: 24px;
+  overflow: hidden;
+  z-index: 7;
+  pointer-events: none;
+  background: rgba(9, 14, 24, 0.72);
+  border-bottom: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 0 0 8px 8px;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.compass-needle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  color: var(--amber);
+  line-height: 1;
+}
+.compass-tape {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  white-space: nowrap;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.9);
+  will-change: transform;
+}
+.compass-mark {
+  display: inline-block;
+  width: 34px;
+  text-align: center;
+}
+.compass-mark.cardinal {
+  color: var(--amber);
+  font-weight: 900;
 }
 
 #fxCanvas {
@@ -708,13 +830,44 @@ html, body {
 #lockLabel.show { opacity: 1; }
 #lockLabel.headshot { border-color: var(--amber); color: var(--amber); }
 
-/* Bottom Controls */
-.hud-bottom {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+/* Free-Positioned PUBG Customizable Controls Layer */
+.controls-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.ctrl-item {
+  position: fixed;
+  left: 50%;
+  top: 80%;
+  transform: translate(-50%, -50%) scale(1);
   pointer-events: auto;
+  touch-action: none;
+  transition: box-shadow 0.1s;
+}
+
+.ctrl-item.ctrl-hidden {
+  display: none !important;
+}
+
+/* Editor Selection Visuals (PUBG Style) */
+body.editing-controls .ctrl-item {
+  outline: 2px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: 4px;
+  cursor: grab;
+}
+body.editing-controls .ctrl-item.ctrl-hidden {
+  display: flex !important;
+  opacity: 0.25 !important;
+  outline-color: var(--red);
+}
+body.editing-controls .ctrl-item.selected {
+  outline: 2.5px solid var(--amber);
+  outline-offset: 5px;
+  box-shadow: 0 0 22px rgba(255, 176, 32, 0.55);
+  z-index: 15;
 }
 
 .ammo-module {
@@ -722,16 +875,16 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 14px;
   clip-path: polygon(0 0, 86% 0, 100% 18%, 100% 100%, 0 100%);
-  padding: 10px 13px 11px;
-  min-width: 142px;
+  padding: 9px 12px 10px;
+  min-width: 132px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .ammo-readout {
   font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 900;
   line-height: 1;
   display: flex;
@@ -739,7 +892,7 @@ html, body {
   gap: 5px;
 }
 
-.ammo-slash { font-size: 13px; font-weight: 700; color: var(--muted); }
+.ammo-slash { font-size: 12px; font-weight: 700; color: var(--muted); }
 
 .ammo-pips {
   display: grid;
@@ -758,19 +911,99 @@ html, body {
   border: 1px solid rgba(148, 163, 184, 0.35);
   color: var(--text);
   border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 11px;
+  padding: 6px 10px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.12em;
   cursor: pointer;
 }
 .reload-btn:active { background: rgba(34, 211, 238, 0.25); border-color: var(--cyan); }
 
-/* Tactile Circular FIRE Trigger */
-#fireBtn {
-  position: relative;
-  width: 96px;
-  height: 96px;
+/* PUBG Tactical Secondary Controls (Scope, Medkit, Fire Mode) */
+.pubg-circle-ctrl {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  padding: 0;
+}
+.pubg-circle-ctrl svg { width: 22px; height: 22px; color: var(--cyan); }
+.ctrl-mini-lbl {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.scope-ctrl.active {
+  border-color: var(--cyan);
+  background: rgba(8, 47, 73, 0.92);
+}
+
+.medkit-ctrl {
+  border-color: rgba(52, 211, 153, 0.65);
+}
+.medkit-ctrl.empty {
+  opacity: 0.4;
+}
+.med-plus {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 0.9;
+  color: var(--emerald);
+}
+.med-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--emerald);
+  color: #050811;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+.pubg-pill-btn {
+  background: var(--panel);
+  border: 1.5px solid rgba(255, 176, 32, 0.55);
+  border-radius: 10px;
+  padding: 6px 12px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+  cursor: pointer;
+}
+.pill-sub {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.pubg-pill-btn strong {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--amber);
+}
+
+/* Tactile Circular FIRE Triggers (Right + Left Claw) */
+.fire-trigger {
+  width: 90px;
+  height: 90px;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -778,6 +1011,13 @@ html, body {
   cursor: pointer;
   display: grid;
   place-items: center;
+}
+.fire-trigger.fire-left .fire-ring {
+  border-color: var(--amber);
+  background: rgba(255, 176, 32, 0.14);
+}
+.fire-trigger.fire-left .fire-ico {
+  color: var(--amber);
 }
 
 .fire-ring {
@@ -789,8 +1029,8 @@ html, body {
 }
 
 .fire-core {
-  width: 78px;
-  height: 78px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #1e3a5f, #090e18);
   border: 1px solid rgba(34, 211, 238, 0.55);
@@ -798,15 +1038,135 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   color: #fff;
 }
 
-.fire-ico { width: 28px; height: 28px; color: var(--cyan); }
-.fire-label { font-size: 11px; font-weight: 900; letter-spacing: 0.14em; }
+.fire-ico { width: 26px; height: 26px; color: var(--cyan); }
+.fire-label { font-size: 10px; font-weight: 900; letter-spacing: 0.14em; }
 
-#fireBtn:active { transform: scale(0.92); }
-#fireBtn:active .fire-ring { border-color: var(--amber); background: rgba(255, 176, 32, 0.22); }
+.fire-trigger:active .fire-ring { border-color: var(--amber); background: rgba(255, 176, 32, 0.25); }
+
+/* PUBG Customize Controls Editor Floating Bar */
+.editor-bar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 390px);
+  z-index: 30;
+  background: rgba(9, 14, 24, 0.96);
+  border: 1.5px solid rgba(255, 176, 32, 0.65);
+  border-radius: 16px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+}
+.editor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor-kicker {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+}
+.editor-top strong {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.editor-top-btns {
+  display: flex;
+  gap: 6px;
+}
+.editor-top-btns .btn-join,
+.editor-top-btns .btn-hero {
+  padding: 7px 12px;
+  font-size: 11px;
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.preset-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 8px;
+  padding: 6px 6px;
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.preset-chip.active {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.slider-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.slider-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.slider-item b {
+  color: var(--cyan);
+  font-family: ui-monospace, monospace;
+}
+.slider-item input[type="range"] {
+  width: 100%;
+  accent-color: var(--cyan);
+}
+
+.editor-vis-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.controls-entry-btn {
+  width: 100%;
+  background: rgba(12, 19, 34, 0.94);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 13px;
+  padding: 11px 14px;
+  color: var(--cyan);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+.controls-entry-btn span {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+}
+.controls-entry-btn small {
+  font-size: 11px;
+  color: var(--muted);
+}
 
 /* Landscape / Horizontal Mobile Support */
 @media (orientation: landscape) and (max-height: 520px) {
