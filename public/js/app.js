@@ -6,6 +6,7 @@ import { matchTargetPlayer } from '/shared/color-math.js';
 import { rankPlayers } from '/shared/leaderboard.js';
 import { validateScanCandidate } from '/shared/scan-validator.js';
 import { buildRoomInviteUrl, parseRoomCodeFromUrl, normalizeRoomCode } from '/shared/invite-link.js';
+import { ControlsEditor } from './controls-editor.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -73,7 +74,22 @@ const ammoNum = document.getElementById('ammoNum');
 const ammoPipsEl = document.getElementById('ammoPips');
 
 const fireBtn = document.getElementById('fireBtn');
+const fireLeftBtn = document.getElementById('fireLeftBtn');
 const reloadBtn = document.getElementById('reloadBtn');
+const scopeBtn = document.getElementById('scopeBtn');
+const scopeBtnLabel = document.getElementById('scopeBtnLabel');
+const scopeVignette = document.getElementById('scopeVignette');
+const fireModeBtn = document.getElementById('fireModeBtn');
+const fireModeText = document.getElementById('fireModeText');
+const medkitBtn = document.getElementById('medkitBtn');
+const medkitCount = document.getElementById('medkitCount');
+const healProgress = document.getElementById('healProgress');
+const healBarFill = document.getElementById('healBarFill');
+const healText = document.getElementById('healText');
+const compassTapeWrap = document.getElementById('compassTapeWrap');
+const compassTape = document.getElementById('compassTape');
+const openControlsBtn = document.getElementById('openControlsBtn');
+const lbControlsBtn = document.getElementById('lbControlsBtn');
 const leaderboardBtn = document.getElementById('leaderboardBtn');
 const leaderboardOverlay = document.getElementById('leaderboardOverlay');
 const lbRoomTitle = document.getElementById('lbRoomTitle');
@@ -186,14 +202,39 @@ function sampleOpticalFlow(video) {
   };
 }
 
+// ---------- Build PUBG Horizontal Compass Tape Once ----------
+const TAPE_STEP_DEG = 15;
+const TAPE_CELL_PX = 34;
+if (compassTape) {
+  const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+  for (let d = -180; d <= 540; d += TAPE_STEP_DEG) {
+    const norm = ((d % 360) + 360) % 360;
+    const span = document.createElement('span');
+    span.className = `compass-mark${labels[norm] ? ' cardinal' : ''}`;
+    span.textContent = labels[norm] || String(norm);
+    compassTape.appendChild(span);
+  }
+}
+
+function updateCompassTape(deg) {
+  if (!compassTape || typeof deg !== 'number' || Number.isNaN(deg)) return;
+  const norm = ((deg % 360) + 360) % 360;
+  // Index of 0 deg is 12 (-180..0 in steps of 15)
+  const indexFloat = (norm + 180) / TAPE_STEP_DEG;
+  const offsetPx = -(indexFloat * TAPE_CELL_PX + TAPE_CELL_PX * 0.5);
+  compassTape.style.transform = `translate3d(${offsetPx.toFixed(1)}px, 0, 0)`;
+}
+
 // ---------- App State ----------
 const detector = new YoloPersonDetector({ inputSize: 256, confThreshold: 0.35 });
+const controlsEditor = new ControlsEditor();
 const compass = new CompassTracker({
-  emitIntervalMs: 250,
+  emitIntervalMs: 200,
   onHeading: (headingDeg) => {
     if (compassPill) {
       compassPill.textContent = headingToCardinal(headingDeg);
     }
+    updateCompassTape(headingDeg);
     if (state.inGame && state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
       state.ws.send(JSON.stringify({ type: 'heading_update', headingDeg }));
     }
@@ -213,6 +254,9 @@ const state = {
   playerName: 'Striker',
   hp: 100,
   maxHp: 100,
+  medkits: 1,
+  healing: false,
+  healStartMs: 0,
   alive: true,
   kills: 0,
   wave: 1,
@@ -220,6 +264,8 @@ const state = {
   ammo: 12,
   maxAmmo: 12,
   reloading: false,
+  fireMode: 'AUTO', // 'AUTO' | 'BURST' | 'SINGLE'
+  scoped: false,
 
   // Multiplayer
   ws: null,
@@ -332,6 +378,9 @@ function updateHud() {
   for (let i = 0; i < 12; i++) {
     ammoPipNodes[i].classList.toggle('on', !state.reloading && i < state.ammo);
   }
+  if (medkitCount) medkitCount.textContent = String(state.medkits);
+  medkitBtn?.classList.toggle('empty', state.medkits <= 0);
+  if (fireModeText) fireModeText.textContent = state.fireMode;
 
   scorePill.innerHTML = `<strong>${state.kills}</strong> KILLS`;
 
@@ -760,6 +809,7 @@ function syncRoomState(room) {
   if (me) {
     state.hp = me.hp;
     state.maxHp = me.maxHp;
+    state.medkits = typeof me.medkits === 'number' ? me.medkits : state.medkits;
     state.alive = me.alive;
     state.kills = me.kills;
     state.myTeam = me.team || null;
@@ -812,6 +862,10 @@ function handleServerMessage(msg) {
   } else if (msg.type === 'match_over') {
     syncRoomState(msg.room);
     stopAutoFire();
+    cancelHeal();
+    setScoped(false);
+    const kickerEl = victoryOverlay.querySelector('.victory-kicker');
+    if (kickerEl) kickerEl.textContent = 'WINNER WINNER LASER DINNER!';
     victoryHeadline.textContent = msg.winnerLabel || 'MATCH OVER';
     victorySub.textContent = msg.mvp
       ? `MVP: ${msg.mvp.name.toUpperCase()} • ${msg.mvp.kills} Kills • ${msg.mvp.headshots} Headshots`
@@ -911,8 +965,54 @@ function reloadAmmo() {
 }
 
 // ---------- Snappy Zero-Lag Firing ----------
+function setScoped(on) {
+  state.scoped = Boolean(on);
+  videoEl.classList.toggle('scoped', state.scoped);
+  scopeVignette?.classList.toggle('hidden', !state.scoped);
+  scopeBtn?.classList.toggle('active', state.scoped);
+  if (scopeBtnLabel) scopeBtnLabel.textContent = state.scoped ? '1X' : '2X';
+  if (state.inGame) {
+    blasterRig.classList.toggle('hidden', state.scoped);
+  }
+}
+
+function cancelHeal() {
+  state.healing = false;
+  healProgress?.classList.add('hidden');
+}
+
+function startMedkitHeal() {
+  if (!state.inGame || !state.alive || state.healing || controlsEditor.isEditing()) return;
+  if (state.medkits <= 0) {
+    sound.playEmpty();
+    pushFeed('NO MEDKITS LEFT THIS LIFE', 'danger');
+    return;
+  }
+  if (state.hp >= state.maxHp) {
+    pushFeed('HP ALREADY FULL');
+    return;
+  }
+  stopAutoFire();
+  setScoped(false);
+  state.healing = true;
+  state.healStartMs = performance.now();
+  healProgress?.classList.remove('hidden');
+  sound.playReload();
+}
+
+function cycleFireMode() {
+  if (controlsEditor.isEditing()) return;
+  const order = ['AUTO', 'BURST', 'SINGLE'];
+  const idx = (order.indexOf(state.fireMode) + 1) % order.length;
+  state.fireMode = order[idx];
+  sound.playReload();
+  updateHud();
+  pushFeed(`FIRE MODE: ${state.fireMode}`);
+}
+
 async function handleFire() {
-  if (!state.inGame || !state.alive || state.reloading || state.matchEnded) return;
+  if (!state.inGame || !state.alive || state.reloading || state.matchEnded || controlsEditor.isEditing()) return;
+  if (state.healing) cancelHeal();
   const now = performance.now();
   const minCooldown = state.mode === 'pvp' ? 280 : 145; // Tactical PvP cadence vs snappy Solo Drones
   if (now - state.lastFireMs < minCooldown) return;
@@ -1002,7 +1102,8 @@ async function handleFire() {
     }
   }
 
-  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user');
+  const zoom = state.scoped ? 1.75 : 1;
+  const hitPerson = detector.checkCrosshairHit(state.lastBoxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user', zoom);
   if (hitPerson) {
     bolt.hit = true;
     bolt.color = hitPerson.isHeadshot ? '#ffb020' : '#22d3ee';
@@ -1043,7 +1144,8 @@ function startDetectLoop() {
     if (res) {
       state.lastBoxes = res.boxes;
       perfPill.textContent = `${res.inferenceMs}ms`;
-      const hit = detector.checkCrosshairHit(res.boxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user');
+      const zoom = state.scoped ? 1.75 : 1;
+      const hit = detector.checkCrosshairHit(res.boxes, videoEl, viewW, viewH, 0.05, state.facingMode === 'user', zoom);
       state.lockedTarget = hit;
       crosshair.classList.toggle('locked', Boolean(hit));
       crosshair.classList.toggle('headshot', Boolean(hit && hit.isHeadshot));
@@ -1097,6 +1199,27 @@ function renderLoop(now) {
   ctx.clearRect(0, 0, viewW, viewH);
 
   if (state.inGame) {
+    // 0A. PUBG First-Aid Medkit 3-Second Channel Progress
+    if (state.healing) {
+      const elapsed = now - state.healStartMs;
+      const totalMs = 3000;
+      const pct = Math.min(100, (elapsed / totalMs) * 100);
+      if (healBarFill) healBarFill.style.width = `${pct.toFixed(1)}%`;
+      if (healText) healText.textContent = `HEALING... ${Math.max(0, (totalMs - elapsed) / 1000).toFixed(1)}s`;
+      if (elapsed >= totalMs) {
+        cancelHeal();
+        if (state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
+          state.ws.send(JSON.stringify({ type: 'heal_complete' }));
+        } else {
+          state.medkits = Math.max(0, state.medkits - 1);
+          state.hp = Math.min(state.maxHp, state.hp + 50);
+          updateHud();
+        }
+        sound.playHit(true);
+        pushFeed('FIRST AID COMPLETE (+50 HP)', 'headshot');
+      }
+    }
+
     // 0. Smooth GPU-only Blaster Idle Sway + Spring Recoil
     state.swayT += dt * 2.2;
     if (state.recoil > 0.004) {
@@ -1115,8 +1238,9 @@ function renderLoop(now) {
 
     // 1. Tactical YOLO11n Person Brackets (PvP & AI Target Lab)
     if (state.mode !== 'drones' && state.showBoxes && state.lastBoxes.length > 0 && videoEl.videoWidth > 0) {
+      const zoom = state.scoped ? 1.75 : 1;
       for (const b of state.lastBoxes) {
-        const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH, state.facingMode === 'user');
+        const sb = detector.mapBoxToViewport(b, videoEl, viewW, viewH, state.facingMode === 'user', zoom);
         const w = sb.sx2 - sb.sx1;
         const h = sb.sy2 - sb.sy1;
         const corner = Math.min(24, w * 0.22, h * 0.22);
@@ -1190,7 +1314,7 @@ function renderLoop(now) {
         }
       }
 
-      const hFov = 58;
+      const hFov = state.scoped ? 34 : 58;
       const vFov = hFov * (viewH / Math.max(1, viewW));
       const cx = viewW * 0.5;
       const cy = viewH * 0.5;
@@ -1496,9 +1620,12 @@ async function prepareEngine({ needAi }) {
 function enterArena() {
   state.inGame = true;
   state.hp = 100;
+  state.medkits = 1;
   state.alive = true;
   state.ammo = state.maxAmmo;
   state.reloading = false;
+  cancelHeal();
+  setScoped(false);
   state.bolts = [];
   state.particles = [];
   state.shockwaves = [];
@@ -1510,12 +1637,15 @@ function enterArena() {
   blasterRig.classList.remove('hidden');
   boxesBtn.classList.toggle('hidden', state.mode === 'drones');
   compassPill.classList.toggle('hidden', state.mode !== 'pvp');
+  compassTapeWrap?.classList.toggle('hidden', state.mode !== 'pvp');
   if (state.mode === 'pvp') {
     compassPill.textContent = compass.headingDeg !== null ? headingToCardinal(compass.headingDeg) : 'COMPASS...';
+    if (compass.headingDeg !== null) updateCompassTape(compass.headingDeg);
   }
   leaderboardBtn.classList.toggle('hidden', state.mode !== 'pvp');
   leaderboardOverlay.classList.add('hidden');
   setLobbyBusy(false);
+  controlsEditor.applyAll();
   requestWakeLock();
   updateHud();
   if (state.mode === 'pvp') {
@@ -1532,6 +1662,8 @@ function exitToLobby() {
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
   }
+  cancelHeal();
+  setScoped(false);
   releaseWakeLock();
   stopAutoFire();
   stopDetectLoop();
@@ -1541,6 +1673,7 @@ function exitToLobby() {
   blasterRig.classList.add('hidden');
   pvpRoster.classList.add('hidden');
   timerPill?.classList.add('hidden');
+  compassTapeWrap?.classList.add('hidden');
   leaderboardBtn.classList.add('hidden');
   leaderboardOverlay.classList.add('hidden');
   victoryOverlay.classList.add('hidden');
@@ -1983,21 +2116,77 @@ function stopAutoFire() {
   }
 }
 
-fireBtn.addEventListener('pointerdown', (e) => {
+function triggerFireStart(e) {
+  if (controlsEditor.isEditing()) return;
   e.preventDefault();
-  handleFire();
   stopAutoFire();
+
+  if (state.fireMode === 'SINGLE') {
+    handleFire();
+    return;
+  }
+
+  if (state.fireMode === 'BURST') {
+    handleFire();
+    const gap = state.mode === 'pvp' ? 290 : 155;
+    setTimeout(() => { if (state.inGame) handleFire(); }, gap);
+    setTimeout(() => { if (state.inGame) handleFire(); }, gap * 2);
+    return;
+  }
+
+  // AUTO mode: hold to fire continuously
+  handleFire();
   state.firingHeld = true;
+  const interval = state.mode === 'pvp' ? 295 : 160;
   state.fireInterval = setInterval(() => {
     if (state.firingHeld && state.inGame) handleFire();
     else stopAutoFire();
-  }, 160);
-});
-fireBtn.addEventListener('pointerup', stopAutoFire);
-fireBtn.addEventListener('pointercancel', stopAutoFire);
-fireBtn.addEventListener('pointerleave', stopAutoFire);
+  }, interval);
+}
 
-reloadBtn.addEventListener('click', reloadAmmo);
+for (const trigger of [fireBtn, fireLeftBtn]) {
+  if (!trigger) continue;
+  trigger.addEventListener('pointerdown', triggerFireStart);
+  trigger.addEventListener('pointerup', stopAutoFire);
+  trigger.addEventListener('pointercancel', stopAutoFire);
+  trigger.addEventListener('pointerleave', stopAutoFire);
+}
+
+reloadBtn.addEventListener('click', () => {
+  if (!controlsEditor.isEditing()) reloadAmmo();
+});
+
+scopeBtn?.addEventListener('click', () => {
+  if (!controlsEditor.isEditing()) setScoped(!state.scoped);
+});
+
+fireModeBtn?.addEventListener('click', cycleFireMode);
+medkitBtn?.addEventListener('click', startMedkitHeal);
+
+// Open PUBG Controls Customizer from Lobby OR In-Game Leaderboard
+openControlsBtn?.addEventListener('click', () => {
+  lobbyOverlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  crosshair.classList.remove('hidden');
+  controlsEditor.open({
+    onClose: () => {
+      hud.classList.add('hidden');
+      crosshair.classList.add('hidden');
+      lobbyOverlay.classList.remove('hidden');
+      setStatus('Custom PUBG controls saved!');
+    },
+  });
+});
+
+lbControlsBtn?.addEventListener('click', () => {
+  closeLeaderboard();
+  stopAutoFire();
+  controlsEditor.open({
+    onClose: () => {
+      pushFeed('CONTROLS LAYOUT SAVED!', 'headshot');
+    },
+  });
+});
 
 flipCamBtn.addEventListener('click', async () => {
   state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';

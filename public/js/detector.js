@@ -333,10 +333,10 @@ export class YoloPersonDetector {
     }
   }
 
-  checkCrosshairHit(boxes, videoEl, viewportW, viewportH, aimRadius = 0.045, mirrored = false) {
+  checkCrosshairHit(boxes, videoEl, viewportW, viewportH, aimRadius = 0.045, mirrored = false, zoomScale = 1) {
     if (!boxes || boxes.length === 0 || !videoEl || !videoEl.videoWidth) return null;
 
-    const screenBoxes = boxes.map((b) => this.mapBoxToViewport(b, videoEl, viewportW, viewportH, mirrored));
+    const screenBoxes = boxes.map((b) => this.mapBoxToViewport(b, videoEl, viewportW, viewportH, mirrored, zoomScale));
     const cx = viewportW * 0.5;
     const cy = viewportH * 0.5;
     const rad = Math.min(viewportW, viewportH) * aimRadius;
@@ -361,7 +361,7 @@ export class YoloPersonDetector {
     return bestHit;
   }
 
-  mapBoxToViewport(box, videoEl, viewportW, viewportH, mirrored = false) {
+  mapBoxToViewport(box, videoEl, viewportW, viewportH, mirrored = false, zoomScale = 1) {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
     const videoAspect = vw / vh;
@@ -382,6 +382,9 @@ export class YoloPersonDetector {
 
     let sx1 = offsetX + box.x1 * drawW;
     let sx2 = offsetX + box.x2 * drawW;
+    let sy1 = offsetY + box.y1 * drawH;
+    let sy2 = offsetY + box.y2 * drawH;
+
     if (mirrored) {
       const mx1 = viewportW - sx2;
       const mx2 = viewportW - sx1;
@@ -389,12 +392,15 @@ export class YoloPersonDetector {
       sx2 = mx2;
     }
 
-    return {
-      ...box,
-      sx1,
-      sy1: offsetY + box.y1 * drawH,
-      sx2,
-      sy2: offsetY + box.y2 * drawH,
-    };
+    if (zoomScale !== 1) {
+      const cx = viewportW * 0.5;
+      const cy = viewportH * 0.5;
+      sx1 = cx + (sx1 - cx) * zoomScale;
+      sx2 = cx + (sx2 - cx) * zoomScale;
+      sy1 = cy + (sy1 - cy) * zoomScale;
+      sy2 = cy + (sy2 - cy) * zoomScale;
+    }
+
+    return { ...box, sx1, sy1, sx2, sy2 };
   }
 }
