@@ -275,10 +275,46 @@ function updateHud() {
 
   if (state.mode === 'pvp' && state.roomCode) {
     roomPill.textContent = `ROOM ${state.roomCode} • ${state.roomPlayers.length}P`;
+    renderPvpRoster();
   } else if (state.mode === 'drones') {
     roomPill.textContent = `WAVE ${state.wave} • AR`;
+    pvpRoster.classList.add('hidden');
   } else {
     roomPill.textContent = 'AI TARGET LAB';
+    pvpRoster.classList.add('hidden');
+  }
+}
+
+function renderPvpRoster() {
+  const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId);
+  if (!state.inGame || state.mode !== 'pvp' || enemies.length === 0) {
+    pvpRoster.classList.add('hidden');
+    return;
+  }
+  pvpRoster.classList.remove('hidden');
+  pvpRoster.innerHTML = '';
+  for (const e of enemies) {
+    const row = document.createElement('div');
+    row.className = `roster-row${e.alive ? '' : ' dead'}`;
+
+    const swatches = document.createElement('div');
+    swatches.className = 'roster-swatches';
+    const sig = e.signature || (e.shirtRgb ? { shirt: e.shirtRgb } : null);
+    for (const key of ['head', 'shirt', 'pants']) {
+      const i = document.createElement('i');
+      i.style.background = rgbToCss(sig?.[key]);
+      swatches.appendChild(i);
+    }
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = e.name.toUpperCase();
+
+    const hpSpan = document.createElement('span');
+    hpSpan.className = `roster-hp${e.hp <= 35 ? ' low' : ''}`;
+    hpSpan.textContent = `${e.hp}`;
+
+    row.append(swatches, nameSpan, hpSpan);
+    pvpRoster.appendChild(row);
   }
 }
 
@@ -1195,6 +1231,7 @@ function exitToLobby() {
   hud.classList.add('hidden');
   crosshair.classList.add('hidden');
   blasterRig.classList.add('hidden');
+  pvpRoster.classList.add('hidden');
   lockLabel.classList.remove('show');
   respawnOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
