@@ -141,6 +141,90 @@ export function oppositeHeadingPenalty(shooterYaw, candidateYaw) {
   return Math.abs(180 - diff) / 180;
 }
 
+/**
+ * Matches a shot's multi-zone visual signature + shooter compass heading against
+ * all alive opponents in a multiplayer room.
+ *
+ * Returns { target, confidence (0..1), reason, breakdown }
+ */
+export function matchTargetPlayer(shotSignature, shooterHeading, enemies) {
+  if (!Array.isArray(enemies) || enemies.length === 0) {
+    return { target: null, confidence: 0, reason: 'none', breakdown: [] };
+  }
+  if (enemies.length === 1) {
+    return { target: enemies[0], confidence: 1, reason: '1v1', breakdown: [] };
+  }
+
+  const scored = enemies.map((enemy) => {
+    const enemySig = enemy.signature || (enemy.shirtRgb ? { shirt: enemy.shirtRgb } : null);
+    const hasVisual = Boolean(shotSignature && enemySig);
+    const vis = hasVisual
+      ? computeMultiZoneDistance(shotSignature, enemySig)
+      : { score: 0.85, zones: { head: null, shirt: null, pants: null } };
+
+    const hasCompass = typeof shooterHeading === 'number' && typeof enemy.headingDeg === 'number';
+    const compassPen = hasCompass ? oppositeHeadingPenalty(shooterHeading, enemy.headingDeg) : 0.5;
+
+    return {
+      enemy,
+      hasVisual,
+      hasCompass,
+      visualScore: vis.score,
+      zones: vis.zones,
+      compassPen,
+      combined: hasVisual
+        ? vis.score * 0.82 + compassPen * 0.18
+        : compassPen,
+    };
+  });
+
+  // Sort by visual first to detect near-identical outfit ties
+  const byVisual = [...scored].sort((a, b) => a.visualScore - b.visualScore);
+  const visualTie = byVisual.length >= 2 && Math.abs(byVisual[0].visualScore - byVisual[1].visualScore) < 0.08;
+
+  if (visualTie) {
+    for (const item of scored) {
+      if (item.hasCompass) {
+        item.combined = item.visualScore * 0.55 + item.compassPen * 0.45;
+      }
+    }
+  }
+
+  scored.sort((a, b) => a.combined - b.combined);
+  const best = scored[0];
+  const second = scored[1];
+
+  const margin = second ? Math.max(0, second.combined - best.combined) : 0.5;
+  const confidence = Math.max(0.35, Math.min(0.99, 0.55 + margin * 1.4 - best.combined * 0.25));
+
+  let reason = 'fallback';
+  if (visualTie && best.hasCompass && best.compassPen < second.compassPen) {
+    reason = 'compass-tiebreak';
+  } else if (best.hasVisual) {
+    const shirtClose = second &&
+      best.zones.shirt !== null &&
+      second.zones.shirt !== null &&
+      Math.abs(best.zones.shirt - second.zones.shirt) < 0.09;
+    reason = shirtClose ? 'pants+head' : 'multizone';
+  } else if (best.hasCompass) {
+    reason = 'compass';
+  }
+
+  return {
+    target: best.enemy,
+    confidence: Number(confidence.toFixed(2)),
+    reason,
+    breakdown: scored.map((s) => ({
+      id: s.enemy.id,
+      name: s.enemy.name,
+      visualScore: Number(s.visualScore.toFixed(3)),
+      compassPen: Number(s.compassPen.toFixed(3)),
+      combined: Number(s.combined.toFixed(3)),
+    })),
+  };
+}
+
+
 
 
 
