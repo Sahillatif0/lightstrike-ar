@@ -163,6 +163,27 @@ function broadcastRoom(room, payload, excludeId = null) {
   }
 }
 
+function sanitizeRgb(rgb) {
+  if (!Array.isArray(rgb) || rgb.length !== 3) return null;
+  return rgb.map((v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0))));
+}
+
+function sanitizeSignature(sig) {
+  if (!sig || typeof sig !== 'object') return null;
+  const head = sanitizeRgb(sig.head);
+  const shirt = sanitizeRgb(sig.shirt);
+  const pants = sanitizeRgb(sig.pants);
+  if (!head && !shirt && !pants) return null;
+  const out = {};
+  if (head) out.head = head;
+  if (shirt) out.shirt = shirt;
+  if (pants) out.pants = pants;
+  if (typeof sig.aspectRatio === 'number' && Number.isFinite(sig.aspectRatio)) {
+    out.aspectRatio = Math.max(0.15, Math.min(2.0, sig.aspectRatio));
+  }
+  return out;
+}
+
 function serializeRoom(room) {
   return {
     code: room.code,
@@ -174,7 +195,10 @@ function serializeRoom(room) {
       alive: p.alive,
       kills: p.kills,
       deaths: p.deaths,
-      shirtRgb: p.shirtRgb || null,
+      shirtRgb: p.shirtRgb || p.signature?.shirt || null,
+      signature: p.signature || null,
+      headingDeg: typeof p.headingDeg === 'number' ? p.headingDeg : null,
+      calibrated: Boolean(p.signature),
     })),
   };
 }
@@ -226,6 +250,7 @@ function attachWebSocket(server) {
           }
         }
 
+        const signature = sanitizeSignature(msg.signature);
         const player = {
           id: playerId,
           name,
@@ -235,7 +260,9 @@ function attachWebSocket(server) {
           alive: true,
           kills: 0,
           deaths: 0,
-          shirtRgb: Array.isArray(msg.shirtRgb) ? msg.shirtRgb : null,
+          shirtRgb: sanitizeRgb(msg.shirtRgb) || signature?.shirt || null,
+          signature,
+          headingDeg: null,
         };
         room.players.set(playerId, player);
         currentRoom = room;
