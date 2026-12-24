@@ -267,6 +267,7 @@ function resetRoomMatch(room) {
   for (const p of room.players.values()) {
     p.hp = p.maxHp;
     p.alive = true;
+    p.medkits = 1;
     p.kills = 0;
     p.deaths = 0;
     p.headshots = 0;
@@ -302,6 +303,7 @@ function serializeRoom(room) {
       team: p.team || null,
       hp: p.hp,
       maxHp: p.maxHp,
+      medkits: p.medkits ?? 1,
       alive: p.alive,
       connected: p.connected !== false,
       kills: p.kills,
@@ -418,6 +420,7 @@ function attachWebSocket(server) {
           connected: true,
           disconnectTimer: null,
           lastShotMs: 0,
+          medkits: 1,
           hp: 100,
           maxHp: 100,
           alive: true,
@@ -471,6 +474,14 @@ function attachWebSocket(server) {
 
       if (msg.type === 'set_team' && (msg.team === 'red' || msg.team === 'blue') && currentRoom.matchMode === 'teams') {
         shooter.team = msg.team;
+        broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
+        return;
+      }
+
+      if (msg.type === 'heal_complete') {
+        if (!shooter.alive || currentRoom.ended || shooter.medkits <= 0 || shooter.hp >= shooter.maxHp) return;
+        shooter.medkits -= 1;
+        shooter.hp = Math.min(shooter.maxHp, shooter.hp + 50);
         broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
         return;
       }
@@ -531,6 +542,7 @@ function attachWebSocket(server) {
               if (!currentRoom || !currentRoom.players.has(target.id) || currentRoom.ended) return;
               target.hp = target.maxHp;
               target.alive = true;
+              target.medkits = 1;
               broadcastRoom(currentRoom, {
                 type: 'respawn',
                 playerId: target.id,
