@@ -115,9 +115,26 @@ html, body {
 
 .hud-top {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "left right"
+    "center center";
   align-items: start;
-  gap: 8px;
+  row-gap: 6px;
+  column-gap: 8px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.hud-left { grid-area: left; }
+.hud-right { grid-area: right; min-width: 0; }
+.hud-center { grid-area: center; }
+
+@media (min-width: 640px) {
+  .hud-top {
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: "left center right";
+  }
 }
 
 .hud-left, .hud-center, .hud-right { pointer-events: auto; }
@@ -152,40 +169,40 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 12px;
   clip-path: polygon(0 0, 82% 0, 100% 24%, 100% 100%, 0 100%);
-  padding: 8px 12px 10px;
-  min-width: 136px;
+  padding: 6px 10px 8px;
+  min-width: 112px;
 }
 
 .hp-header {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
 
 .shield-ico {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   color: var(--cyan);
 }
 
 .hp-big {
   font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 900;
   line-height: 1.05;
-  margin: 2px 0 6px;
+  margin: 2px 0 5px;
   color: #fff;
 }
 
 .hp-segments {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 3px;
-  width: 112px;
+  gap: 2px;
+  width: 96px;
 }
 
 .hp-seg {
@@ -199,10 +216,19 @@ html, body {
 
 .hud-center {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 5px;
-  padding-top: 10px;
+  gap: 6px;
+  padding-top: 0;
+}
+
+@media (min-width: 640px) {
+  .hud-center {
+    flex-direction: column;
+    padding-top: 8px;
+  }
 }
 
 .room-pill {
@@ -252,15 +278,20 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
-  padding-top: 8px;
+  gap: 5px;
+  padding-top: 4px;
 }
 
-.icon-row { display: flex; gap: 6px; }
+.icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
 
 .circle-btn {
-  width: 34px;
-  height: 34px;
+  width: 31px;
+  height: 31px;
   border-radius: 50%;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -269,11 +300,18 @@ html, body {
   place-items: center;
   cursor: pointer;
   padding: 0;
+  flex-shrink: 0;
 }
-.circle-btn svg { width: 16px; height: 16px; }
+.circle-btn svg { width: 15px; height: 15px; }
 .circle-btn:active { transform: scale(0.9); border-color: var(--cyan); }
 
-.right-meta { display: flex; gap: 5px; align-items: center; }
+.right-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  align-items: center;
+}
 
 .meta-badge {
   background: var(--panel);
@@ -291,7 +329,7 @@ html, body {
 /* Kill Feed */
 #killFeed {
   position: fixed;
-  top: max(116px, calc(env(safe-area-inset-top) + 106px));
+  top: max(142px, calc(env(safe-area-inset-top) + 132px));
   left: max(12px, env(safe-area-inset-left));
   z-index: 6;
   display: flex;
@@ -323,10 +361,10 @@ html, body {
   color: var(--cyan);
 }
 
-/* In-Game PvP Roster Strip (top-right below icon controls) */
+/* In-Game PvP Roster Strip (top-right below top HUD) */
 .pvp-roster {
   position: fixed;
-  top: max(92px, calc(env(safe-area-inset-top) + 84px));
+  top: max(142px, calc(env(safe-area-inset-top) + 132px));
   right: max(12px, env(safe-area-inset-right));
   z-index: 6;
   display: flex;
