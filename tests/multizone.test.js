@@ -125,3 +125,42 @@ test('matchTargetPlayer short-circuits to 1v1 when only one opponent is alive', 
   assert.equal(res.reason, '1v1');
 });
 
+test('matchTargetPlayer rejects unrelated bystanders wearing completely different colors', () => {
+  const friendInBlack = {
+    id: 'p2',
+    name: 'Alex',
+    signature: { head: [25, 22, 22], shirt: [20, 20, 24], pants: [30, 40, 75] },
+    headingDeg: 180,
+  };
+  const bystanderInBrightYellow = {
+    head: [230, 210, 170],
+    shirt: [245, 230, 35],
+    pants: [240, 240, 240],
+  };
+
+  const res = matchTargetPlayer(bystanderInBrightYellow, 0, [friendInBlack]);
+  assert.equal(res.rejected, true);
+  assert.equal(res.target, null);
+  assert.equal(res.reason, 'bystander-rejected');
+});
+
+test('matchTargetPlayer filters out friendly teammates in Teams mode', () => {
+  const redTeammate = {
+    id: 'p2',
+    name: 'Ally',
+    team: 'red',
+    signature: { head: [30, 30, 30], shirt: [210, 30, 30], pants: [30, 30, 40] },
+  };
+  const blueEnemy = {
+    id: 'p3',
+    name: 'Enemy',
+    team: 'blue',
+    signature: { head: [30, 30, 30], shirt: [30, 90, 210], pants: [30, 30, 40] },
+  };
+
+  const shotAtBlue = { head: [32, 32, 32], shirt: [35, 95, 215], pants: [32, 32, 42] };
+  const res = matchTargetPlayer(shotAtBlue, 0, [redTeammate, blueEnemy], { shooterTeam: 'red' });
+  assert.equal(res.rejected, false);
+  assert.equal(res.target.id, 'p3');
+});
+
