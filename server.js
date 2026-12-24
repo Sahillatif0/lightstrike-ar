@@ -322,7 +322,7 @@ function attachWebSocket(server) {
   const wss = new WebSocketServer({ server });
 
   wss.on('connection', (ws) => {
-    const playerId = `p${nextPlayerSeq++}`;
+    let playerId = `p${nextPlayerSeq++}`;
     let currentRoom = null;
 
     sendJson(ws, { type: 'welcome', playerId });
@@ -332,6 +332,44 @@ function attachWebSocket(server) {
       try {
         msg = JSON.parse(String(raw));
       } catch {
+        return;
+      }
+
+      if (msg.type === 'reconnect_room') {
+        const code = String(msg.code || '').trim().toUpperCase();
+        const token = String(msg.sessionToken || '');
+        const room = rooms.get(code);
+        if (!room || !token) {
+          sendJson(ws, { type: 'reconnect_failed', message: 'Session expired.' });
+          return;
+        }
+        let found = null;
+        for (const p of room.players.values()) {
+          if (p.sessionToken === token) {
+            found = p;
+            break;
+          }
+        }
+        if (!found) {
+          sendJson(ws, { type: 'reconnect_failed', message: 'Player slot expired.' });
+          return;
+        }
+        if (found.disconnectTimer) {
+          clearTimeout(found.disconnectTimer);
+          found.disconnectTimer = null;
+        }
+        found.ws = ws;
+        found.connected = true;
+        playerId = found.id;
+        currentRoom = room;
+        sendJson(ws, {
+          type: 'joined',
+          playerId: found.id,
+          sessionToken: found.sessionToken,
+          reconnected: true,
+          room: serializeRoom(room),
+        });
+        broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
         return;
       }
 
@@ -370,8 +408,10 @@ function attachWebSocket(server) {
 
         const signature = sanitizeSignature(msg.signature);
         const requestedTeam = msg.team === 'red' || msg.team === 'blue' ? msg.team : null;
+        const sessionToken = crypto.randomBytes(12).toString('hex');
         const player = {
           id: playerId,
+          sessionToken,
           name,
           ws,
           team: room.matchMode === 'teams' ? (requestedTeam || assignBalancedTeam(room)) : null,
@@ -394,7 +434,7 @@ function attachWebSocket(server) {
         room.players.set(playerId, player);
         currentRoom = room;
 
-        sendJson(ws, { type: 'joined', playerId, room: serializeRoom(room) });
+        sendJson(ws, { type: 'joined', playerId, sessionToken, room: serializeRoom(room) });
         broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
         return;
       }
@@ -526,12 +566,22 @@ function attachWebSocket(server) {
 
     ws.on('close', () => {
       if (!currentRoom) return;
-      currentRoom.players.delete(playerId);
-      if (currentRoom.players.size === 0) {
-        rooms.delete(currentRoom.code);
-      } else {
-        broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
-      }
+      const room = currentRoom;
+      const p = room.players.get(playerId);
+      if (!p || p.ws !== ws) return;
+
+      // Hold player slot & score for 30s so phone sleep / app switch doesn't kick them!
+      p.connected = false;
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+      p.disconnectTimer = setTimeout(() => {
+        if (p.connected) return;
+        room.players.delete(playerId);
+        if (room.players.size === 0) {
+          rooms.delete(room.code);
+        } else {
+          broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+        }
+      }, 30000);
     });
   });
 }
