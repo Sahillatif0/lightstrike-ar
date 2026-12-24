@@ -105,9 +105,10 @@
         </div>
       </div>
 
-      <!-- Top-Center: Mode/Room Pill + Kill Counter -->
+      <!-- Top-Center: Mode/Room Pill + Match Timer / Team Scores + Kill Counter -->
       <div class="hud-center">
-        <button id="roomPill" class="room-pill" title="Tap to copy room code">WAVE 1</button>
+        <button id="roomPill" class="room-pill" title="Tap to share room link">WAVE 1</button>
+        <div id="timerPill" class="timer-pill hidden">03:00</div>
         <div id="scorePill" class="kills-readout"><strong>0</strong> KILLS</div>
       </div>
 
@@ -122,6 +123,14 @@
               <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
               <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
               <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+            </svg>
+          </button>
+          <button id="fullscreenBtn" class="circle-btn" title="Fullscreen" aria-label="Fullscreen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+              <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+              <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
             </svg>
           </button>
           <button id="flipCamBtn" class="circle-btn" title="Switch Camera" aria-label="Switch Camera">
@@ -216,10 +225,27 @@
         <span>PTS</span>
       </div>
       <div id="lbRows" class="lb-rows"></div>
+      <div class="lb-tools">
+        <button id="lbRescanBtn" class="btn-scan-mini" type="button">RE-SCAN OUTFIT</button>
+        <button id="lbTeamBtn" class="btn-scan-mini hidden" type="button">SWITCH TEAM</button>
+      </div>
       <div class="lb-footer">
         <button id="lbShareBtn" class="btn-join" type="button">SHARE LINK</button>
         <button id="lbResetBtn" class="btn-join" type="button">RESET</button>
         <button id="lbResumeBtn" class="btn-hero" type="button">ARENA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Victory / Winner Podium Overlay -->
+  <div id="victoryOverlay" class="overlay lb-backdrop hidden">
+    <div class="victory-card">
+      <div class="victory-kicker">MATCH COMPLETE</div>
+      <h2 id="victoryHeadline">STRIKER WINS!</h2>
+      <p id="victorySub" class="respawn-sub">MVP • 10 Kills • 4 Headshots</p>
+      <div class="victory-actions">
+        <button id="victoryRematchBtn" class="btn-hero" type="button">PLAY NEW ROUND</button>
+        <button id="victoryLobbyBtn" class="btn-join" type="button">LOBBY</button>
       </div>
     </div>
   </div>
@@ -355,6 +381,18 @@
               </div>
               <span>Create a room, share link, and tag real friends</span>
             </div>
+          </div>
+
+          <div class="pvp-mode-row">
+            <select id="pvpMatchMode" aria-label="Match Mode">
+              <option value="ffa" selected>Free-For-All</option>
+              <option value="teams">Teams (Red vs Blue)</option>
+            </select>
+            <select id="pvpWinKills" aria-label="Win Target">
+              <option value="5">First to 5 Kills</option>
+              <option value="10" selected>First to 10 Kills</option>
+              <option value="20">First to 20 Kills</option>
+            </select>
           </div>
 
           <button id="createRoomBtn" class="btn-hero btn-full" type="button">CREATE NEW ROOM</button>

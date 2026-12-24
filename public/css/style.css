@@ -39,6 +39,9 @@ html, body {
   background: #000;
   z-index: 1;
 }
+#camera.mirrored {
+  transform: scaleX(-1);
+}
 
 #fxCanvas {
   position: fixed;
@@ -213,6 +216,22 @@ html, body {
   letter-spacing: 0.06em;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.timer-pill {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(9, 14, 24, 0.84);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  color: var(--cyan);
+}
+.timer-pill.urgent {
+  border-color: var(--red);
+  color: var(--red);
 }
 
 .kills-readout {
@@ -476,6 +495,80 @@ html, body {
   margin-top: 4px;
 }
 .lb-footer .btn-join { padding: 11px 8px; font-size: 11px; }
+
+.lb-tools {
+  display: flex;
+  gap: 7px;
+}
+.btn-scan-mini {
+  flex: 1;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  border-radius: 9px;
+  padding: 8px 10px;
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.team-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.team-dot.red { background: var(--red); }
+.team-dot.blue { background: #3b82f6; }
+
+/* Victory Podium Card */
+.victory-card {
+  width: 100%;
+  max-width: 350px;
+  background: linear-gradient(160deg, #0f1c34, #070d19);
+  border: 1.5px solid rgba(255, 176, 32, 0.65);
+  border-radius: 20px;
+  padding: 24px 20px;
+  text-align: center;
+}
+.victory-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: var(--amber);
+  margin-bottom: 6px;
+}
+.victory-card h2 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 900;
+  color: #fff;
+}
+.victory-actions {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.victory-actions .btn-join { padding: 11px 10px; }
+
+.pvp-mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pvp-mode-row select {
+  background: #040914;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 9px;
+  padding: 8px 10px;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
 
 /* Precision Holographic Crosshair + COD-style Hitmarker */
 #crosshair {
