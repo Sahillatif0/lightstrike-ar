@@ -277,8 +277,28 @@ function attachWebSocket(server) {
       if (!shooter) return;
 
       if (msg.type === 'set_shirt_color' && Array.isArray(msg.rgb) && msg.rgb.length === 3) {
-        shooter.shirtRgb = msg.rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))));
+        shooter.shirtRgb = sanitizeRgb(msg.rgb);
         broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
+        return;
+      }
+
+      if (msg.type === 'set_signature') {
+        const cleanSig = sanitizeSignature(msg.signature);
+        if (cleanSig) {
+          shooter.signature = cleanSig;
+          shooter.shirtRgb = cleanSig.shirt || shooter.shirtRgb;
+          broadcastRoom(currentRoom, { type: 'room_state', room: serializeRoom(currentRoom) });
+        }
+        return;
+      }
+
+      if (msg.type === 'heading_update' && typeof msg.headingDeg === 'number' && Number.isFinite(msg.headingDeg)) {
+        shooter.headingDeg = ((msg.headingDeg % 360) + 360) % 360;
+        broadcastRoom(
+          currentRoom,
+          { type: 'player_heading', playerId: shooter.id, headingDeg: shooter.headingDeg },
+          shooter.id
+        );
         return;
       }
 
