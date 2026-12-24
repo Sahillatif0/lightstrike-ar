@@ -216,8 +216,9 @@
       </div>
       <div id="lbRows" class="lb-rows"></div>
       <div class="lb-footer">
-        <button id="lbResetBtn" class="btn-join" type="button">RESET MATCH</button>
-        <button id="lbResumeBtn" class="btn-hero" type="button">BACK TO ARENA</button>
+        <button id="lbShareBtn" class="btn-join" type="button">SHARE LINK</button>
+        <button id="lbResetBtn" class="btn-join" type="button">RESET</button>
+        <button id="lbResumeBtn" class="btn-hero" type="button">ARENA</button>
       </div>
     </div>
   </div>
@@ -284,6 +285,19 @@
         <span class="callsign-label">CALLSIGN</span>
         <input id="playerName" type="text" maxlength="14" placeholder="STRIKER" value="Striker" />
         <span class="engine-chip">YOLO11n</span>
+      </div>
+
+      <!-- Direct Room Invite Banner (shown automatically on ?room=CODE links) -->
+      <div id="inviteBanner" class="invite-banner hidden">
+        <div class="invite-info">
+          <div class="invite-kicker">ROOM INVITE LINK</div>
+          <strong id="inviteTitle">JOIN ROOM ----</strong>
+          <span id="inviteMeta">Checking live room status...</span>
+        </div>
+        <div class="invite-actions">
+          <button id="inviteJoinBtn" class="btn-hero" type="button">JOIN NOW</button>
+          <button id="inviteDismissBtn" class="btn-join" type="button" title="Dismiss">✕</button>
+        </div>
       </div>
 
       <!-- Mode Cards -->

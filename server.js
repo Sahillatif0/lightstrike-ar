@@ -87,6 +87,30 @@ function serveStatic(req, res) {
     return;
   }
 
+  // Room status lookup for invite link banners
+  const roomApiMatch = urlPath.match(/^\/api\/room\/([A-Za-z0-9]{4})$/i);
+  if (roomApiMatch) {
+    const code = roomApiMatch[1].toUpperCase();
+    const room = rooms.get(code);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({
+      exists: Boolean(room),
+      code,
+      playerCount: room ? room.players.size : 0,
+      players: room ? Array.from(room.players.values()).map((p) => p.name) : [],
+    }));
+    return;
+  }
+
+  // Short-link redirect: /room/K7QX -> /?room=K7QX
+  const shortRoomMatch = urlPath.match(/^\/room\/([A-Za-z0-9]{4})\/?$/i);
+  if (shortRoomMatch) {
+    const code = shortRoomMatch[1].toUpperCase();
+    res.writeHead(302, { Location: `/?room=${code}` });
+    res.end();
+    return;
+  }
+
   let filePath;
   if (urlPath.startsWith('/ort/')) {
     const rel = path.normalize(urlPath.slice('/ort/'.length)).replace(/^(\.\.(\/|\\|$))+/, '');
