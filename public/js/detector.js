@@ -206,7 +206,11 @@ export class YoloPersonDetector {
         const relY = (cy - sb.sy1) / boxH;
         const isHeadshot = relY <= 0.24;
         if (!bestHit || sb.score > bestHit.score) {
-          bestHit = { ...sb, isHeadshot };
+          bestHit = {
+            ...sb,
+            isHeadshot,
+            signature: sb.signature || (sb.torsoRgb ? { shirt: sb.torsoRgb } : null),
+          };
         }
       }
     }
