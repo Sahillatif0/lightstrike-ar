@@ -871,7 +871,7 @@ async function handleFire() {
         shooterHeading: compass.headingDeg,
       }));
     } else {
-      const dmg = hitPerson.isHeadshot ? 50 : 25;
+      const dmg = hitPerson.isHeadshot ? 20 : 10;
       state.kills += 1;
       sound.playHit(hitPerson.isHeadshot);
       flashHitMarker(hitPerson.isHeadshot);
@@ -1057,7 +1057,7 @@ function renderLoop(now) {
           if (d.attackCharge >= 1) {
             d.attackCharge = 0;
             d.approachSpeed = -1.4; // dash back out after firing
-            applyPlayerDamage(15, 'AR DRONE');
+            applyPlayerDamage(8, 'AR DRONE');
           }
         } else if (nextDist > 6.4 && d.approachSpeed < 0) {
           d.approachSpeed = 0.7 + Math.random() * 0.45;

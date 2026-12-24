@@ -343,12 +343,12 @@ function attachWebSocket(server) {
         const target = match.target || enemies[0];
 
         const isHeadshot = Boolean(msg.isHeadshot);
-        const damage = isHeadshot ? 50 : 25;
+        const damage = isHeadshot ? 20 : 10;
         target.hp = Math.max(0, target.hp - damage);
         shooter.hits += 1;
         shooter.damageDealt += damage;
         if (isHeadshot) shooter.headshots += 1;
-        shooter.score += isHeadshot ? 35 : 15;
+        shooter.score += isHeadshot ? 25 : 10;
 
         const eliminated = target.hp === 0;
         if (eliminated) {
