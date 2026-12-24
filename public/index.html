@@ -383,60 +383,16 @@
 
   <!-- Real Game Home Screen (PUBG Mobile / Deadshot.io Style Fullscreen Lobby) -->
   <div id="lobbyOverlay" class="overlay game-lobby">
-    <!-- Atmospheric Tactical Arena Backdrop + Centerpiece Blaster Showcase -->
+    <!-- Atmospheric Tactical Arena Backdrop -->
     <div class="lobby-backdrop" aria-hidden="true">
       <div class="lobby-grid"></div>
       <div class="lobby-vignette"></div>
       <div class="lobby-radar-ring"></div>
-      <div class="lobby-weapon-showcase">
-        <svg viewBox="0 0 360 170" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="lwBody" x1="20" y1="20" x2="320" y2="150" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#334155"/>
-              <stop offset="50%" stop-color="#172033"/>
-              <stop offset="100%" stop-color="#090e18"/>
-            </linearGradient>
-            <linearGradient id="lwSlide" x1="30" y1="20" x2="290" y2="90" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#64748b"/>
-              <stop offset="60%" stop-color="#26354d"/>
-              <stop offset="100%" stop-color="#0f172a"/>
-            </linearGradient>
-            <linearGradient id="lwGlow" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#a5f3fc"/>
-              <stop offset="55%" stop-color="#22d3ee"/>
-              <stop offset="100%" stop-color="#0284c7"/>
-            </linearGradient>
-          </defs>
-          <!-- Subtle platform glow -->
-          <ellipse cx="180" cy="154" rx="135" ry="10" fill="rgba(34,211,238,0.14)"/>
-          <!-- Stock & Grip -->
-          <path d="M52 72 L120 72 L106 138 L70 138 L82 96 L44 96 Z" fill="#0d1526" stroke="#334155" stroke-width="2"/>
-          <path d="M168 88 L206 88 L216 146 L176 146 Z" fill="#0b1120" stroke="#334155" stroke-width="2"/>
-          <!-- Main Receiver -->
-          <path d="M68 48 L292 48 L314 66 L296 92 L78 92 L58 72 Z" fill="url(#lwBody)" stroke="#475569" stroke-width="2"/>
-          <!-- Upper Rail & Optics -->
-          <path d="M88 34 L268 34 L286 48 L78 48 Z" fill="url(#lwSlide)" stroke="#64748b" stroke-width="1.8"/>
-          <rect x="132" y="18" width="66" height="16" rx="4" fill="#0f172a" stroke="#22d3ee" stroke-width="1.8"/>
-          <rect x="144" y="23" width="42" height="6" rx="2" fill="rgba(255,176,32,0.85)"/>
-          <!-- Plasma Barrel & Muzzle -->
-          <rect x="296" y="56" width="44" height="14" rx="3" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
-          <ellipse cx="342" cy="63" rx="9" ry="7" fill="rgba(34,211,238,0.35)"/>
-          <ellipse cx="342" cy="63" rx="4" ry="4" fill="#e0f2fe"/>
-          <!-- Glowing Cyan Energy Core Strip -->
-          <rect x="112" y="61" width="156" height="9" rx="4" fill="rgba(34,211,238,0.2)"/>
-          <rect x="116" y="63" width="148" height="5" rx="2.5" fill="url(#lwGlow)"/>
-          <!-- Side Cooling Slits -->
-          <rect x="220" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
-          <rect x="240" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
-          <rect x="260" y="75" width="14" height="4" rx="1" fill="#22d3ee"/>
-        </svg>
-        <div class="showcase-caption">PULSE-X11 • YOLO11n AR ENGINE</div>
-      </div>
     </div>
 
-    <!-- Fullscreen Game Lobby Chrome -->
+    <!-- Fullscreen Game Lobby Chrome (Portrait Vertical + True PUBG 3-Column Landscape) -->
     <div class="game-lobby-ui">
-      <!-- TOP BAR: Profile/Name (Left) + Game Brand (Center) + Utility Buttons (Right) -->
+      <!-- TOP BAR: Profile/Name (Left) + Brand (Center) + Utility Buttons (Right) -->
       <header class="gl-topbar">
         <div class="gl-profile name-input-wrap">
           <div class="gl-avatar" aria-hidden="true">
@@ -448,6 +404,11 @@
             <label for="playerName" class="gl-rank">PLAYER NAME ✎</label>
             <input id="playerName" type="text" maxlength="14" placeholder="Enter Name..." autocomplete="off" />
           </div>
+        </div>
+
+        <div class="gl-brand-inline">
+          <h1>LIGHTSTRIKE <span>AR</span></h1>
+          <span class="gl-season-tag">NO ARKIT • LOW RAM</span>
         </div>
 
         <div class="gl-top-actions">
@@ -466,12 +427,6 @@
           </button>
         </div>
       </header>
-
-      <!-- Game Title Banner -->
-      <div class="gl-brand-row">
-        <h1>LIGHTSTRIKE <span>AR</span></h1>
-        <span class="gl-season-tag">NO ARKIT • LOW RAM</span>
-      </div>
 
       <!-- Direct Room Invite Banner (shown automatically on ?room=CODE links) -->
       <div id="inviteBanner" class="invite-banner hidden">
@@ -511,13 +466,80 @@
         </div>
       </div>
 
-      <!-- Spacer lets the floating weapon centerpiece breathe -->
-      <div class="gl-stage-spacer"></div>
+      <!-- MAIN BODY GRID: Left Loadout/Join | Center Operative Avatar | Right Mode + START -->
+      <div class="gl-main-body">
+        <!-- CENTER STAGE: Live Tactical Operative Character wearing User's Scanned Outfit! -->
+        <div class="gl-character-stage" aria-label="Player Character Preview">
+          <div class="char-wrap">
+            <svg id="operativeSvg" viewBox="0 0 220 330" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Glowing Holo Pedestal -->
+              <ellipse cx="110" cy="312" rx="76" ry="12" fill="rgba(34,211,238,0.16)" stroke="rgba(34,211,238,0.55)" stroke-width="1.5"/>
+              <ellipse cx="110" cy="312" rx="48" ry="6" fill="rgba(34,211,238,0.22)"/>
 
-      <!-- BOTTOM GAME DOCK: Loadout/Outfit + Join Code + Mode Selector + Giant PUBG START -->
-      <div class="gl-bottom-dock">
-        <!-- Mandatory Outfit Loadout Strip + Join Code -->
-        <div class="gl-dock-row">
+              <!-- Combat Boots -->
+              <path d="M76 286 L97 286 L99 306 L68 308 L70 296 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+              <path d="M123 286 L144 286 L150 296 L152 308 L121 306 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+
+              <!-- PANTS / LEGS ZONE (dynamically colored from user's scanned pants!) -->
+              <g id="charPantsGroup">
+                <path id="charPantsL" d="M77 188 L109 188 L104 288 L74 288 Z" fill="#1e3a5f" stroke="rgba(255,255,255,0.22)" stroke-width="1.6"/>
+                <path id="charPantsR" d="M111 188 L143 188 L146 288 L116 288 Z" fill="#1e3a5f" stroke="rgba(255,255,255,0.22)" stroke-width="1.6"/>
+                <!-- Tactical Knee Pads -->
+                <rect x="78" y="232" width="22" height="14" rx="4" fill="rgba(9,14,24,0.65)" stroke="#334155" stroke-width="1.2"/>
+                <rect x="120" y="232" width="22" height="14" rx="4" fill="rgba(9,14,24,0.65)" stroke="#334155" stroke-width="1.2"/>
+              </g>
+
+              <!-- Tactical Belt -->
+              <rect x="74" y="180" width="72" height="11" rx="3" fill="#0b1120" stroke="#475569" stroke-width="1.4"/>
+              <rect x="103" y="181" width="14" height="9" rx="2" fill="#22d3ee"/>
+
+              <!-- SHIRT / TORSO + ARMS ZONE (dynamically colored from user's scanned shirt!) -->
+              <g id="charShirtGroup">
+                <!-- Left Arm -->
+                <path id="charArmL" d="M74 96 L52 114 L46 168 L64 172 L74 134 Z" fill="#22d3ee" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+                <!-- Right Arm (raised slightly holding blaster) -->
+                <path id="charArmR" d="M146 96 L168 114 L164 156 L146 154 L144 132 Z" fill="#22d3ee" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+                <!-- Main Torso Jacket / Shirt -->
+                <path id="charShirtBody" d="M74 94 L146 94 L152 182 L68 182 Z" fill="#22d3ee" stroke="rgba(255,255,255,0.25)" stroke-width="1.8"/>
+                <!-- Tactical Chest Rig / Straps (semi-transparent so user's shirt color shines through!) -->
+                <path d="M84 96 L94 96 L96 178 L86 178 Z" fill="rgba(9,14,24,0.45)"/>
+                <path d="M126 96 L136 96 L134 178 L124 178 Z" fill="rgba(9,14,24,0.45)"/>
+                <rect x="92" y="114" width="36" height="24" rx="5" fill="rgba(9,14,24,0.52)" stroke="rgba(34,211,238,0.65)" stroke-width="1.3"/>
+                <line x1="99" y1="126" x2="121" y2="126" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+              </g>
+
+              <!-- Gloved Hands -->
+              <circle cx="55" cy="174" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+              <circle cx="155" cy="156" r="8" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+
+              <!-- Compact Held Pulse Blaster in Right Hand -->
+              <g transform="translate(148, 134) rotate(-14)">
+                <rect x="0" y="6" width="44" height="13" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+                <rect x="10" y="10" width="26" height="4" rx="2" fill="#22d3ee"/>
+                <rect x="4" y="17" width="10" height="14" rx="2" fill="#1e293b"/>
+                <circle cx="46" cy="12" r="3.5" fill="#a5f3fc"/>
+              </g>
+
+              <!-- Neck -->
+              <rect x="100" y="76" width="20" height="20" rx="6" fill="#cbd5e1"/>
+
+              <!-- HEAD / HAIR / HELMET ZONE (dynamically colored from user's scanned head!) -->
+              <g id="charHeadGroup">
+                <!-- Face -->
+                <rect x="87" y="34" width="46" height="48" rx="20" fill="#e2c7a8" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"/>
+                <!-- Hair / Cap Crown (colored from user's scanned head zone!) -->
+                <path id="charHeadCrown" d="M84 52 C84 26 136 26 136 52 L134 45 C124 38 96 38 86 45 Z" fill="#334155" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"/>
+                <!-- Sleek AR Tactical Visor -->
+                <rect x="91" y="48" width="38" height="12" rx="6" fill="#090e18" stroke="#22d3ee" stroke-width="1.6"/>
+                <rect x="97" y="52" width="26" height="4" rx="2" fill="#22d3ee"/>
+              </g>
+            </svg>
+            <div id="charCallsignTag" class="char-tag">STRIKER • DEFAULT GEAR</div>
+          </div>
+        </div>
+
+        <!-- LEFT RAIL: Mandatory Outfit Scan + Join Squad by Code -->
+        <div class="gl-left-rail">
           <div id="outfitStepCard" class="gl-loadout-card outfit-step">
             <div class="gl-loadout-top">
               <span class="gl-mini-kicker">OUTFIT ID</span>
@@ -531,7 +553,7 @@
               </div>
               <span id="scanBtnLabel" class="gl-scan-cta">SCAN ▸</span>
             </button>
-            <small id="scanStatusHint" class="gl-scan-sub">Scan before PvP</small>
+            <small id="scanStatusHint" class="gl-scan-sub">Scan to dress character</small>
           </div>
 
           <div class="gl-join-card">
@@ -547,50 +569,49 @@
           </div>
         </div>
 
-        <!-- PUBG-Style Mode Tabs (Select Mode -> Hit Giant PLAY!) -->
-        <div class="gl-mode-tabs" role="tablist" aria-label="Game Mode">
-          <button class="gl-mode-tab active" data-lobby-mode="pvp" type="button">
-            <strong>PVP ARENA</strong>
-            <span>Friends • AI</span>
+        <!-- RIGHT RAIL: Mode Tabs + PvP Rules + Giant PUBG START Button -->
+        <div class="gl-right-rail">
+          <div class="gl-mode-tabs" role="tablist" aria-label="Game Mode">
+            <button class="gl-mode-tab active" data-lobby-mode="pvp" type="button">
+              <strong>PVP ARENA</strong>
+              <span>Friends • AI</span>
+            </button>
+            <button class="gl-mode-tab" data-lobby-mode="drones" type="button">
+              <strong>DRONES</strong>
+              <span>Solo 60 FPS</span>
+            </button>
+            <button class="gl-mode-tab" data-lobby-mode="ai_lab" type="button">
+              <strong>TARGET LAB</strong>
+              <span>AI Test</span>
+            </button>
+          </div>
+
+          <div id="pvpRulesRow" class="pvp-mode-row">
+            <select id="pvpMatchMode" aria-label="Match Mode">
+              <option value="ffa" selected>FREE-FOR-ALL</option>
+              <option value="teams">RED vs BLUE</option>
+            </select>
+            <select id="pvpWinKills" aria-label="Win Target">
+              <option value="5">5 KILLS</option>
+              <option value="10" selected>10 KILLS</option>
+              <option value="20">20 KILLS</option>
+            </select>
+          </div>
+
+          <button id="mainStartBtn" class="btn-pubg-start" type="button">
+            <span id="mainStartLabel">START PVP ROOM</span>
+            <small id="mainStartSub">CREATE ROOM &amp; INVITE FRIENDS</small>
           </button>
-          <button class="gl-mode-tab" data-lobby-mode="drones" type="button">
-            <strong>DRONES</strong>
-            <span>Solo 60 FPS</span>
-          </button>
-          <button class="gl-mode-tab" data-lobby-mode="ai_lab" type="button">
-            <strong>TARGET LAB</strong>
-            <span>AI Test</span>
-          </button>
-        </div>
 
-        <!-- PvP Rules Strip (shown when PVP ARENA tab is active) -->
-        <div id="pvpRulesRow" class="pvp-mode-row">
-          <select id="pvpMatchMode" aria-label="Match Mode">
-            <option value="ffa" selected>FREE-FOR-ALL</option>
-            <option value="teams">RED vs BLUE</option>
-          </select>
-          <select id="pvpWinKills" aria-label="Win Target">
-            <option value="5">FIRST TO 5 KILLS</option>
-            <option value="10" selected>FIRST TO 10 KILLS</option>
-            <option value="20">FIRST TO 20 KILLS</option>
-          </select>
-        </div>
+          <!-- Hidden legacy hook buttons kept for zero-regression wiring -->
+          <button id="createRoomBtn" class="hidden" type="button"></button>
+          <button id="droneModeBtn" class="hidden" type="button"></button>
+          <button id="soloAiBtn" class="hidden" type="button"></button>
 
-        <!-- Giant Iconic PUBG / Deadshot Slanted START Button -->
-        <button id="mainStartBtn" class="btn-pubg-start" type="button">
-          <span id="mainStartLabel">START PVP ROOM</span>
-          <small id="mainStartSub">CREATE ROOM &amp; INVITE FRIENDS</small>
-        </button>
-
-        <!-- Hidden legacy hook buttons kept for zero-regression wiring -->
-        <button id="createRoomBtn" class="hidden" type="button"></button>
-        <button id="droneModeBtn" class="hidden" type="button"></button>
-        <button id="soloAiBtn" class="hidden" type="button"></button>
-
-        <!-- Compact Live Telemetry Status Line -->
-        <div id="statusBox" class="gl-status">
-          <span class="status-dot"></span>
-          <span id="statusText">Ready to deploy. Tap START to play!</span>
+          <div id="statusBox" class="gl-status">
+            <span class="status-dot"></span>
+            <span id="statusText">Ready to deploy. Tap START to play!</span>
+          </div>
         </div>
       </div>
     </div>

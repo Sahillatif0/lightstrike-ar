@@ -126,6 +126,13 @@ const lobbySettingsClose = document.getElementById('lobbySettingsClose');
 const avatarTop = document.getElementById('avatarTop');
 const avatarMid = document.getElementById('avatarMid');
 const avatarBot = document.getElementById('avatarBot');
+const charHeadCrown = document.getElementById('charHeadCrown');
+const charShirtBody = document.getElementById('charShirtBody');
+const charArmL = document.getElementById('charArmL');
+const charArmR = document.getElementById('charArmR');
+const charPantsL = document.getElementById('charPantsL');
+const charPantsR = document.getElementById('charPantsR');
+const charCallsignTag = document.getElementById('charCallsignTag');
 const boxesBtn = document.getElementById('boxesBtn');
 const muteBtn = document.getElementById('muteBtn');
 const soundOnIcon = document.getElementById('soundOnIcon');
@@ -1776,14 +1783,23 @@ soloAiBtn.addEventListener('click', async () => {
   pushFeed('AI TARGET LAB — AIM AT A PERSON');
 });
 
+function updateCharacterCallsignTag() {
+  if (!charCallsignTag) return;
+  const nm = (playerNameInput.value.trim() || 'STRIKER').toUpperCase();
+  const gear = state.mySignature ? 'SCANNED OUTFIT ✓' : 'DEFAULT GEAR';
+  charCallsignTag.textContent = `${nm} • ${gear}`;
+}
+
 // Persist player name locally so returning players don't have to re-type
 try {
   const savedName = localStorage.getItem('lightstrike_name');
   if (savedName) playerNameInput.value = savedName;
 } catch {}
+updateCharacterCallsignTag();
 
 playerNameInput.addEventListener('input', () => {
   nameInputWrap?.classList.remove('missing');
+  updateCharacterCallsignTag();
   try {
     localStorage.setItem('lightstrike_name', playerNameInput.value.trim());
   } catch {}
@@ -1954,16 +1970,25 @@ function applyCalibratedSwatches(sig) {
   if (!sig) return;
   state.mySignature = sig;
   if (sig.head) {
-    swatchHead.style.background = rgbToCss(sig.head);
-    if (avatarTop) avatarTop.style.background = rgbToCss(sig.head);
+    const css = rgbToCss(sig.head);
+    swatchHead.style.background = css;
+    if (avatarTop) avatarTop.style.background = css;
+    if (charHeadCrown) charHeadCrown.setAttribute('fill', css);
   }
   if (sig.shirt) {
-    swatchShirt.style.background = rgbToCss(sig.shirt);
-    if (avatarMid) avatarMid.style.background = rgbToCss(sig.shirt);
+    const css = rgbToCss(sig.shirt);
+    swatchShirt.style.background = css;
+    if (avatarMid) avatarMid.style.background = css;
+    if (charShirtBody) charShirtBody.setAttribute('fill', css);
+    if (charArmL) charArmL.setAttribute('fill', css);
+    if (charArmR) charArmR.setAttribute('fill', css);
   }
   if (sig.pants) {
-    swatchPants.style.background = rgbToCss(sig.pants);
-    if (avatarBot) avatarBot.style.background = rgbToCss(sig.pants);
+    const css = rgbToCss(sig.pants);
+    swatchPants.style.background = css;
+    if (avatarBot) avatarBot.style.background = css;
+    if (charPantsL) charPantsL.setAttribute('fill', css);
+    if (charPantsR) charPantsR.setAttribute('fill', css);
   }
   scanOutfitBtn.classList.add('calibrated');
   if (scanBtnLabel) scanBtnLabel.textContent = 'RE-SCAN';
@@ -1973,6 +1998,7 @@ function applyCalibratedSwatches(sig) {
     outfitReqBadge.textContent = 'READY ✓';
     outfitReqBadge.classList.add('ok');
   }
+  updateCharacterCallsignTag();
   selectLobbyMode(selectedLobbyMode);
 }
 

@@ -2068,33 +2068,35 @@ body.editing-controls .ctrl-item.selected {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 480px;
+  max-width: 960px;
   height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   gap: 8px;
 }
 
-/* Top Chrome: Profile Pill + Utility Buttons */
+/* Top Chrome: Profile Pill + Inline Brand + Utility Buttons */
 .gl-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .gl-profile {
   flex: 1;
+  max-width: 240px;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: rgba(9, 15, 28, 0.92);
   border: 1.5px solid rgba(34, 211, 238, 0.45);
-  border-radius: 12px;
-  padding: 6px 10px;
+  border-radius: 11px;
+  padding: 5px 9px;
 }
 .gl-profile.missing {
   border-color: var(--red);
@@ -2102,9 +2104,9 @@ body.editing-controls .ctrl-item.selected {
 }
 
 .gl-avatar {
-  width: 30px;
-  height: 36px;
-  border-radius: 7px;
+  width: 26px;
+  height: 32px;
+  border-radius: 6px;
   overflow: hidden;
   border: 1.5px solid rgba(255, 255, 255, 0.25);
   display: flex;
@@ -2112,11 +2114,8 @@ body.editing-controls .ctrl-item.selected {
   flex-shrink: 0;
   background: #1e293b;
 }
-.gl-avatar span {
-  flex: 1;
-  display: block;
-}
-#avatarTop { background: #475569; }
+.gl-avatar span { flex: 1; display: block; }
+#avatarTop { background: #334155; }
 #avatarMid { background: #22d3ee; }
 #avatarBot { background: #1e3a5f; }
 
@@ -2127,7 +2126,7 @@ body.editing-controls .ctrl-item.selected {
   flex-direction: column;
 }
 .gl-rank {
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 900;
   letter-spacing: 0.12em;
   color: var(--cyan);
@@ -2138,16 +2137,30 @@ body.editing-controls .ctrl-item.selected {
   border: none;
   padding: 0;
   color: #ffffff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
   outline: none;
   user-select: text;
   -webkit-user-select: text;
 }
-.gl-profile-meta input::placeholder {
-  color: #64748b;
-  font-weight: 700;
+.gl-profile-meta input::placeholder { color: #64748b; font-weight: 700; }
+
+.gl-brand-inline {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
+.gl-brand-inline h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: #ffffff;
+}
+.gl-brand-inline h1 span { color: var(--amber); }
 
 .gl-top-actions {
   display: flex;
@@ -2158,8 +2171,8 @@ body.editing-controls .ctrl-item.selected {
 .gl-util-btn {
   background: rgba(9, 15, 28, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.32);
-  border-radius: 11px;
-  padding: 6px 10px;
+  border-radius: 10px;
+  padding: 5px 9px;
   color: #f1f5f9;
   display: flex;
   flex-direction: column;
@@ -2167,56 +2180,38 @@ body.editing-controls .ctrl-item.selected {
   gap: 2px;
   cursor: pointer;
 }
-.gl-util-btn svg {
-  width: 16px;
-  height: 16px;
-  color: var(--cyan);
-}
+.gl-util-btn svg { width: 15px; height: 15px; color: var(--cyan); }
 .gl-util-btn span {
   font-family: ui-monospace, 'SF Mono', Consolas, monospace;
   font-size: 9px;
   font-weight: 900;
-  letter-spacing: 0.06em;
 }
 .gl-util-btn:active { border-color: var(--amber); transform: scale(0.95); }
 
-/* Title Banner */
-.gl-brand-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 2px;
-}
-.gl-brand-row h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.06em;
-  color: #ffffff;
-}
-.gl-brand-row h1 span {
-  color: var(--amber);
-}
 .gl-season-tag {
   font-family: ui-monospace, 'SF Mono', Consolas, monospace;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.1em;
   color: var(--cyan);
   background: rgba(34, 211, 238, 0.12);
   border: 1px solid rgba(34, 211, 238, 0.32);
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 4px;
 }
 
 /* Floating AI Settings Popover */
 .gl-settings-pop {
-  background: rgba(9, 14, 24, 0.96);
-  border: 1px solid rgba(34, 211, 238, 0.45);
+  position: absolute;
+  top: 56px;
+  right: 14px;
+  width: min(92vw, 310px);
+  background: rgba(9, 14, 24, 0.97);
+  border: 1px solid rgba(34, 211, 238, 0.5);
   border-radius: 13px;
   padding: 10px 12px 12px;
-  z-index: 12;
+  z-index: 25;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
 }
 .gl-pop-head {
   display: flex;
@@ -2236,22 +2231,115 @@ body.editing-controls .ctrl-item.selected {
   cursor: pointer;
 }
 
-.gl-stage-spacer {
+/* MAIN BODY: Portrait Stack (Character on top, Loadout+Join middle, Mode+START bottom) */
+.gl-main-body {
   flex: 1;
-  min-height: 44px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr auto auto;
+  grid-template-areas:
+    "char"
+    "left"
+    "right";
+  gap: 8px;
+  max-width: 460px;
+  width: 100%;
+  margin: 0 auto;
 }
 
-/* Bottom Game Dock */
-.gl-bottom-dock {
+.gl-character-stage {
+  grid-area: char;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.char-wrap {
+  height: 100%;
+  max-height: 310px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
 }
 
-.gl-dock-row {
+#operativeSvg {
+  height: calc(100% - 22px);
+  max-height: 275px;
+  width: auto;
+  animation: charBreath 3.2s ease-in-out infinite;
+}
+
+@keyframes charBreath {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.char-tag {
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #e2e8f0;
+  background: rgba(9, 15, 28, 0.84);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  padding: 2px 10px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.gl-left-rail {
+  grid-area: left;
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
   gap: 8px;
+}
+
+.gl-right-rail {
+  grid-area: right;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* TRUE PUBG MOBILE 3-COLUMN LANDSCAPE LAYOUT (ZERO OVERLAP!) */
+@media (orientation: landscape) and (min-width: 540px) {
+  .gl-brand-inline { display: flex; }
+  .gl-main-body {
+    max-width: none;
+    grid-template-columns: minmax(185px, 235px) 1fr minmax(210px, 260px);
+    grid-template-rows: 1fr;
+    grid-template-areas: "left char right";
+    align-items: end;
+    gap: 12px;
+  }
+  .gl-character-stage {
+    height: 100%;
+    align-self: stretch;
+  }
+  .char-wrap {
+    max-height: 100%;
+  }
+  #operativeSvg {
+    max-height: 260px;
+  }
+  .gl-left-rail {
+    grid-template-columns: 1fr;
+    align-self: end;
+  }
+  .gl-right-rail {
+    align-self: end;
+  }
+  .btn-pubg-start {
+    padding: 10px 14px;
+  }
+  .btn-pubg-start span { font-size: 16px; }
+  .gl-mode-tab { padding: 6px 4px; }
+  .gl-mode-tab strong { font-size: 10px; }
 }
 
 .gl-loadout-card,
