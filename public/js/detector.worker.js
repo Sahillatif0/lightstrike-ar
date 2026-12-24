@@ -233,7 +233,8 @@ self.onmessage = async (e) => {
 
       const boxes = nms(candidates);
       for (const b of boxes) {
-        b.torsoRgb = sampleTorsoRgb(rgba, size, padX, padY, nw, nh, b);
+        b.signature = sampleMultiZoneSignature(rgba, size, padX, padY, nw, nh, b);
+        b.torsoRgb = b.signature.shirt || sampleTorsoRgb(rgba, size, padX, padY, nw, nh, b);
       }
 
       self.postMessage({
