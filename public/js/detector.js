@@ -32,8 +32,9 @@ export class YoloPersonDetector {
   }
 
   async _fetchModelWithProgress(onStatus) {
+    const isBundledLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     const cdnUrl = 'https://huggingface.co/unileon-robotics/YOLO11-ONNX/resolve/main/dynamic/yolo11n.onnx';
-    const urls = navigator.onLine ? [cdnUrl, this.modelUrl] : [this.modelUrl];
+    const urls = (isBundledLocal || !navigator.onLine) ? [this.modelUrl, cdnUrl] : [cdnUrl, this.modelUrl];
 
     if ('caches' in window) {
       try {

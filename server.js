@@ -83,6 +83,25 @@ function getOrCreateCert() {
 function serveStatic(req, res) {
   const urlPath = (req.url || '/').split('?')[0];
 
+  // Direct APK download endpoint so phones can install without a USB cable
+  if (urlPath === '/download/LightStrike-AR.apk') {
+    const apkPath = path.join(__dirname, 'dist', 'LightStrike-AR.apk');
+    fs.stat(apkPath, (err, stat) => {
+      if (err || !stat.isFile()) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('APK not built yet.');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Disposition': 'attachment; filename="LightStrike-AR.apk"',
+        'Content-Length': stat.size,
+      });
+      fs.createReadStream(apkPath).pipe(res);
+    });
+    return;
+  }
+
   // Health / info endpoint
   if (urlPath === '/api/info') {
     res.writeHead(200, { 'Content-Type': 'application/json' });

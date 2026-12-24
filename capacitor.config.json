@@ -1,0 +1,13 @@
+{
+  "appId": "com.lightstrike.ar",
+  "appName": "LightStrike AR",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#050811"
+  }
+}

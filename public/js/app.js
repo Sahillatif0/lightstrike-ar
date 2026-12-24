@@ -31,6 +31,7 @@ const statusText = document.getElementById('statusText');
 const playerNameInput = document.getElementById('playerName');
 const inputSizeSelect = document.getElementById('inputSizeSelect');
 const detectModeSelect = document.getElementById('detectModeSelect');
+const serverUrlInput = document.getElementById('serverUrlInput');
 const summaryVal = document.querySelector('.summary-val');
 const roomCodeInput = document.getElementById('roomCodeInput');
 
@@ -783,14 +784,32 @@ function spawnDroneWave(wave) {
 }
 
 // ---------- WebSocket Multiplayer ----------
+function getPvpOrigin() {
+  const custom = (serverUrlInput?.value || '').trim().replace(/\/+$/, '');
+  if (custom && /^https?:\/\//i.test(custom)) return custom;
+  return location.origin;
+}
+
+try {
+  const savedSrv = localStorage.getItem('lightstrike_server_url');
+  if (savedSrv && serverUrlInput) serverUrlInput.value = savedSrv;
+} catch {}
+
+serverUrlInput?.addEventListener('change', () => {
+  try {
+    localStorage.setItem('lightstrike_server_url', serverUrlInput.value.trim());
+  } catch {}
+});
+
 function connectWs() {
   return new Promise((resolve, reject) => {
     if (state.ws && state.ws.readyState === 1) {
       resolve(state.ws);
       return;
     }
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}`);
+    const base = getPvpOrigin();
+    const wsUrl = base.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+    const ws = new WebSocket(wsUrl);
     state.ws = ws;
 
     ws.onopen = () => resolve(ws);
@@ -2013,7 +2032,7 @@ inviteDismissBtn.addEventListener('click', () => {
 
 async function shareRoomInviteLink() {
   if (!state.roomCode) return;
-  const inviteUrl = buildRoomInviteUrl(location.origin, state.roomCode);
+  const inviteUrl = buildRoomInviteUrl(getPvpOrigin(), state.roomCode);
 
   if (navigator.share) {
     try {

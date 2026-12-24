@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LightStrike AR</string>
+    <string name="title_activity_main">LightStrike AR</string>
+    <string name="package_name">com.lightstrike.ar</string>
+    <string name="custom_url_scheme">com.lightstrike.ar</string>
+</resources>
