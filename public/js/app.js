@@ -224,9 +224,18 @@ const state = {
   // Multiplayer
   ws: null,
   roomCode: null,
+  sessionToken: null,
+  matchMode: 'ffa',
+  winKills: 10,
+  remainingSec: 180,
+  teamScores: null,
+  myTeam: null,
+  matchEnded: false,
   roomPlayers: [],
   mySignature: null,
   pendingPvpAction: null, // { type: 'create' } | { type: 'join', code }
+  inRoomRescan: false,
+  reconnectTimer: null,
 
   // Detection & VFX
   lastBoxes: [],
@@ -328,18 +337,51 @@ function updateHud() {
 
   if (state.mode === 'pvp' && state.roomCode) {
     roomPill.textContent = `ROOM ${state.roomCode} • ${state.roomPlayers.length}P`;
+    updateTimerDisplay();
     renderPvpRoster();
     if (!leaderboardOverlay.classList.contains('hidden')) {
       renderLeaderboard();
     }
   } else if (state.mode === 'drones') {
     roomPill.textContent = `WAVE ${state.wave} • AR`;
+    timerPill?.classList.add('hidden');
     pvpRoster.classList.add('hidden');
   } else {
     roomPill.textContent = 'AI TARGET LAB';
+    timerPill?.classList.add('hidden');
     pvpRoster.classList.add('hidden');
   }
 }
+
+function formatClock(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function updateTimerDisplay() {
+  if (!timerPill || state.mode !== 'pvp' || !state.inGame) {
+    timerPill?.classList.add('hidden');
+    return;
+  }
+  timerPill.classList.remove('hidden');
+  const clock = formatClock(state.remainingSec);
+  if (state.matchMode === 'teams' && state.teamScores) {
+    timerPill.textContent = `RED ${state.teamScores.red} • ${clock} • ${state.teamScores.blue} BLUE`;
+  } else {
+    timerPill.textContent = `${clock} • FIRST TO ${state.winKills}`;
+  }
+  timerPill.classList.toggle('urgent', state.remainingSec <= 20);
+}
+
+// Local 1-second timer tick between server syncs
+setInterval(() => {
+  if (state.inGame && state.mode === 'pvp' && !state.matchEnded && state.remainingSec > 0) {
+    state.remainingSec -= 1;
+    updateTimerDisplay();
+  }
+}, 1000);
 
 function renderPvpRoster() {
   const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId);
@@ -367,9 +409,15 @@ function renderPvpRoster() {
 
     const hpSpan = document.createElement('span');
     hpSpan.className = `roster-hp${e.hp <= 35 ? ' low' : ''}`;
-    hpSpan.textContent = `${e.hp}`;
+    hpSpan.textContent = e.connected === false ? 'OFF' : `${e.hp}`;
 
-    row.append(swatches, nameSpan, hpSpan);
+    if (e.team) {
+      const td = document.createElement('i');
+      td.className = `team-dot ${e.team}`;
+      row.append(td, swatches, nameSpan, hpSpan);
+    } else {
+      row.append(swatches, nameSpan, hpSpan);
+    }
     pvpRoster.appendChild(row);
   }
 }
@@ -403,7 +451,13 @@ function renderLeaderboard() {
     const nameEl = document.createElement('span');
     nameEl.className = 'lb-player-name';
     nameEl.textContent = p.name.toUpperCase();
-    playerEl.append(swatches, nameEl);
+    if (p.team) {
+      const td = document.createElement('i');
+      td.className = `team-dot ${p.team}`;
+      playerEl.append(td, swatches, nameEl);
+    } else {
+      playerEl.append(swatches, nameEl);
+    }
 
     if (isMe) {
       const youTag = document.createElement('span');
@@ -652,8 +706,9 @@ function connectWs() {
     ws.onopen = () => resolve(ws);
     ws.onerror = () => reject(new Error('Could not connect to game server.'));
     ws.onclose = () => {
-      if (state.inGame && state.mode === 'pvp') {
-        pushFeed('DISCONNECTED FROM ROOM', 'danger');
+      if (state.inGame && state.mode === 'pvp' && state.roomCode && state.sessionToken) {
+        pushFeed('RECONNECTING TO ROOM...', 'headshot');
+        scheduleAutoReconnect();
       }
     };
     ws.onmessage = (ev) => {
@@ -664,9 +719,42 @@ function connectWs() {
   });
 }
 
+function scheduleAutoReconnect() {
+  if (state.reconnectTimer) return;
+  state.reconnectTimer = setTimeout(async () => {
+    state.reconnectTimer = null;
+    if (!state.inGame || state.mode !== 'pvp' || !state.roomCode || !state.sessionToken) return;
+    try {
+      const ws = await connectWs();
+      ws.send(JSON.stringify({
+        type: 'reconnect_room',
+        code: state.roomCode,
+        sessionToken: state.sessionToken,
+      }));
+    } catch {
+      if (state.inGame && state.mode === 'pvp') scheduleAutoReconnect();
+    }
+  }, 1500);
+}
+
+// Re-acquire Wake Lock and reconnect WS if phone wakes up from sleep
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.inGame) {
+    requestWakeLock();
+    if (state.mode === 'pvp' && state.roomCode && state.sessionToken && (!state.ws || state.ws.readyState !== 1)) {
+      scheduleAutoReconnect();
+    }
+  }
+});
+
 function syncRoomState(room) {
   if (!room) return;
   state.roomCode = room.code;
+  state.matchMode = room.matchMode || 'ffa';
+  state.winKills = room.winKills || 10;
+  if (typeof room.remainingSec === 'number') state.remainingSec = room.remainingSec;
+  state.teamScores = room.teamScores || null;
+  state.matchEnded = Boolean(room.ended);
   state.roomPlayers = room.players || [];
   const me = state.roomPlayers.find((p) => p.id === state.playerId);
   if (me) {
@@ -674,7 +762,9 @@ function syncRoomState(room) {
     state.maxHp = me.maxHp;
     state.alive = me.alive;
     state.kills = me.kills;
+    state.myTeam = me.team || null;
   }
+  lbTeamBtn?.classList.toggle('hidden', state.matchMode !== 'teams');
   updateHud();
 }
 
@@ -702,6 +792,7 @@ function handleServerMessage(msg) {
     state.playerId = msg.playerId;
   } else if (msg.type === 'joined') {
     state.playerId = msg.playerId;
+    if (msg.sessionToken) state.sessionToken = msg.sessionToken;
     syncRoomState(msg.room);
     if (msg.room?.code) {
       try {
@@ -709,8 +800,24 @@ function handleServerMessage(msg) {
       } catch {}
     }
     inviteBanner.classList.add('hidden');
-    enterArena();
-    pushFeed(`ROOM ${msg.room.code} LIVE — TAP CODE TO SHARE LINK`);
+    victoryOverlay.classList.add('hidden');
+    if (!state.inGame) enterArena();
+    pushFeed(msg.reconnected ? `RECONNECTED TO ROOM ${msg.room.code}!` : `ROOM ${msg.room.code} LIVE — TAP CODE TO SHARE LINK`);
+  } else if (msg.type === 'reconnect_failed') {
+    pushFeed('SESSION EXPIRED — RETURNING TO LOBBY', 'danger');
+    exitToLobby();
+  } else if (msg.type === 'shot_rejected') {
+    sound.playEmpty();
+    spawnPopup(viewW * 0.5, viewH * 0.43, 'NO MATCH', 'BYSTANDER?', '#94a3b8');
+  } else if (msg.type === 'match_over') {
+    syncRoomState(msg.room);
+    stopAutoFire();
+    victoryHeadline.textContent = msg.winnerLabel || 'MATCH OVER';
+    victorySub.textContent = msg.mvp
+      ? `MVP: ${msg.mvp.name.toUpperCase()} • ${msg.mvp.kills} Kills • ${msg.mvp.headshots} Headshots`
+      : 'Round finished!';
+    victoryOverlay.classList.remove('hidden');
+    sound.playHit(true);
   } else if (msg.type === 'room_state') {
     syncRoomState(msg.room);
   } else if (msg.type === 'player_heading') {
@@ -764,7 +871,8 @@ function handleServerMessage(msg) {
   } else if (msg.type === 'match_reset') {
     syncRoomState(msg.room);
     respawnOverlay.classList.add('hidden');
-    pushFeed('MATCH RESET');
+    victoryOverlay.classList.add('hidden');
+    pushFeed('NEW ROUND STARTED!', 'headshot');
   }
 }
 
@@ -804,9 +912,10 @@ function reloadAmmo() {
 
 // ---------- Snappy Zero-Lag Firing ----------
 async function handleFire() {
-  if (!state.inGame || !state.alive || state.reloading) return;
+  if (!state.inGame || !state.alive || state.reloading || state.matchEnded) return;
   const now = performance.now();
-  if (now - state.lastFireMs < 145) return;
+  const minCooldown = state.mode === 'pvp' ? 280 : 145; // Tactical PvP cadence vs snappy Solo Drones
+  if (now - state.lastFireMs < minCooldown) return;
   state.lastFireMs = now;
   sound.unlock();
 
@@ -943,9 +1052,15 @@ function startDetectLoop() {
       if (hit) {
         let lockName = '';
         if (state.mode === 'pvp') {
-          const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId && p.alive);
-          const pred = matchTargetPlayer(hit.signature, compass.headingDeg, enemies);
+          const enemies = state.roomPlayers.filter((p) =>
+            p.id !== state.playerId && p.alive && p.connected !== false &&
+            (state.matchMode !== 'teams' || p.team !== state.myTeam)
+          );
+          const pred = matchTargetPlayer(hit.signature, compass.headingDeg, enemies, {
+            shooterTeam: state.matchMode === 'teams' ? state.myTeam : null,
+          });
           if (pred.target) lockName = `${pred.target.name.toUpperCase()} • `;
+          else if (pred.rejected) lockName = 'BYSTANDER • ';
         }
         lockLabel.textContent = hit.isHeadshot ? `${lockName}HEADSHOT LOCK` : `${lockName}TARGET LOCKED`;
       }
@@ -1030,10 +1145,17 @@ function renderLoop(now) {
 
         let tag = `LOCKED ${Math.round(b.score * 100)}%`;
         if (state.mode === 'pvp') {
-          const enemies = state.roomPlayers.filter((p) => p.id !== state.playerId && p.alive);
-          const pred = matchTargetPlayer(b.signature, compass.headingDeg, enemies);
+          const enemies = state.roomPlayers.filter((p) =>
+            p.id !== state.playerId && p.alive && p.connected !== false &&
+            (state.matchMode !== 'teams' || p.team !== state.myTeam)
+          );
+          const pred = matchTargetPlayer(b.signature, compass.headingDeg, enemies, {
+            shooterTeam: state.matchMode === 'teams' ? state.myTeam : null,
+          });
           if (pred.target) {
             tag = `${pred.target.name.toUpperCase()} ${Math.round(pred.confidence * 100)}%`;
+          } else if (pred.rejected) {
+            tag = 'BYSTANDER';
           }
         }
         const tagY = Math.max(4, sb.sy1 - 24);
@@ -1394,6 +1516,7 @@ function enterArena() {
   leaderboardBtn.classList.toggle('hidden', state.mode !== 'pvp');
   leaderboardOverlay.classList.add('hidden');
   setLobbyBusy(false);
+  requestWakeLock();
   updateHud();
   if (state.mode === 'pvp') {
     compass.start();
@@ -1403,6 +1526,13 @@ function enterArena() {
 
 function exitToLobby() {
   state.inGame = false;
+  state.matchEnded = false;
+  state.sessionToken = null;
+  if (state.reconnectTimer) {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  releaseWakeLock();
   stopAutoFire();
   stopDetectLoop();
   compass.stop();
@@ -1410,8 +1540,10 @@ function exitToLobby() {
   crosshair.classList.add('hidden');
   blasterRig.classList.add('hidden');
   pvpRoster.classList.add('hidden');
+  timerPill?.classList.add('hidden');
   leaderboardBtn.classList.add('hidden');
   leaderboardOverlay.classList.add('hidden');
+  victoryOverlay.classList.add('hidden');
   lockLabel.classList.remove('show');
   respawnOverlay.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
@@ -1502,6 +1634,8 @@ async function launchCreateRoom() {
       type: 'create_room',
       name: state.playerName,
       signature: state.mySignature,
+      matchMode: pvpMatchModeSelect?.value || 'ffa',
+      winKills: Number(pvpWinKillsSelect?.value || 10),
     }));
   } catch (err) {
     setStatus(err.message);
@@ -1731,8 +1865,17 @@ calibCancelBtn.addEventListener('click', () => {
   stopCalibLoop();
   state.pendingPvpAction = null;
   calibOverlay.classList.add('hidden');
-  lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
+  if (state.inRoomRescan) {
+    state.inRoomRescan = false;
+    startCamera().catch(() => {});
+    hud.classList.remove('hidden');
+    crosshair.classList.remove('hidden');
+    blasterRig.classList.remove('hidden');
+    startDetectLoop();
+    return;
+  }
+  lobbyOverlay.classList.remove('hidden');
   setStatus('Outfit scan cancelled. Scan required before PvP.');
 });
 
@@ -1795,12 +1938,24 @@ calibConfirmBtn.addEventListener('click', () => {
   applyCalibratedSwatches(pendingConfirmSig);
   sound.playHit(true);
   calibOverlay.classList.add('hidden');
-  lobbyOverlay.classList.remove('hidden');
   state.facingMode = 'environment';
-  setStatus('Outfit verified & locked!');
   if (state.ws && state.ws.readyState === 1) {
     state.ws.send(JSON.stringify({ type: 'set_signature', signature: pendingConfirmSig }));
   }
+
+  if (state.inRoomRescan) {
+    state.inRoomRescan = false;
+    startCamera().catch(() => {});
+    hud.classList.remove('hidden');
+    crosshair.classList.remove('hidden');
+    blasterRig.classList.remove('hidden');
+    startDetectLoop();
+    pushFeed('OUTFIT UPDATED LIVE!', 'headshot');
+    return;
+  }
+
+  lobbyOverlay.classList.remove('hidden');
+  setStatus('Outfit verified & locked!');
 
   // If user clicked Create/Join Room before scanning, continue straight into the room!
   const next = state.pendingPvpAction;
@@ -1874,6 +2029,32 @@ lbResetBtn.addEventListener('click', () => {
   }
 });
 lbShareBtn.addEventListener('click', shareRoomInviteLink);
+
+lbRescanBtn?.addEventListener('click', () => {
+  closeLeaderboard();
+  stopDetectLoop();
+  hud.classList.add('hidden');
+  crosshair.classList.add('hidden');
+  blasterRig.classList.add('hidden');
+  state.inRoomRescan = true;
+  openOutfitScanner();
+});
+
+lbTeamBtn?.addEventListener('click', () => {
+  if (state.ws && state.ws.readyState === 1 && state.matchMode === 'teams') {
+    const nextTeam = state.myTeam === 'red' ? 'blue' : 'red';
+    state.ws.send(JSON.stringify({ type: 'set_team', team: nextTeam }));
+    pushFeed(`SWITCHED TO ${nextTeam.toUpperCase()} TEAM`);
+  }
+});
+
+victoryRematchBtn?.addEventListener('click', () => {
+  if (state.ws && state.ws.readyState === 1) {
+    state.ws.send(JSON.stringify({ type: 'reset_match' }));
+  }
+});
+
+victoryLobbyBtn?.addEventListener('click', exitToLobby);
 
 roomPill.addEventListener('click', () => {
   if (state.roomCode) {
