@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
 import { matchTargetPlayer } from './shared/color-math.js';
+import { rankPlayers } from './shared/leaderboard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -209,15 +211,99 @@ function sanitizeSignature(sig) {
   return out;
 }
 
+function assignBalancedTeam(room) {
+  if (room.matchMode !== 'teams') return null;
+  let red = 0, blue = 0;
+  for (const p of room.players.values()) {
+    if (p.team === 'red') red++;
+    else if (p.team === 'blue') blue++;
+  }
+  return red <= blue ? 'red' : 'blue';
+}
+
+function getTeamScores(room) {
+  let red = 0, blue = 0;
+  for (const p of room.players.values()) {
+    if (p.team === 'red') red += p.kills;
+    else if (p.team === 'blue') blue += p.kills;
+  }
+  return { red, blue };
+}
+
+function finishMatch(room, reason) {
+  if (!room || room.ended) return;
+  room.ended = true;
+  const serialized = serializeRoom(room);
+  const ranked = rankPlayers(serialized.players);
+  let winnerLabel = ranked[0] ? `${ranked[0].name.toUpperCase()} WINS!` : 'MATCH COMPLETE';
+  let winnerTeam = null;
+
+  if (room.matchMode === 'teams') {
+    const ts = getTeamScores(room);
+    if (ts.red > ts.blue) {
+      winnerTeam = 'red';
+      winnerLabel = `RED TEAM WINS (${ts.red} - ${ts.blue})`;
+    } else if (ts.blue > ts.red) {
+      winnerTeam = 'blue';
+      winnerLabel = `BLUE TEAM WINS (${ts.blue} - ${ts.red})`;
+    } else {
+      winnerLabel = `DRAW (${ts.red} - ${ts.blue})`;
+    }
+  }
+
+  broadcastRoom(room, {
+    type: 'match_over',
+    reason,
+    winnerLabel,
+    winnerTeam,
+    mvp: ranked[0] || null,
+    room: serialized,
+  });
+}
+
+function resetRoomMatch(room) {
+  room.ended = false;
+  room.endsAt = Date.now() + room.durationSec * 1000;
+  for (const p of room.players.values()) {
+    p.hp = p.maxHp;
+    p.alive = true;
+    p.kills = 0;
+    p.deaths = 0;
+    p.headshots = 0;
+    p.hits = 0;
+    p.damageDealt = 0;
+    p.score = 0;
+  }
+}
+
+// Check match countdown timers once per second
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    if (!room.ended && room.players.size >= 1 && room.endsAt && now >= room.endsAt) {
+      finishMatch(room, 'time_up');
+    }
+  }
+}, 1000);
+
 function serializeRoom(room) {
+  const remainingSec = room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : room.durationSec;
   return {
     code: room.code,
+    matchMode: room.matchMode || 'ffa',
+    winKills: room.winKills || 10,
+    durationSec: room.durationSec || 180,
+    remainingSec,
+    ended: Boolean(room.ended),
+    teamScores: room.matchMode === 'teams' ? getTeamScores(room) : null,
     players: Array.from(room.players.values()).map((p) => ({
       id: p.id,
       name: p.name,
+      team: p.team || null,
       hp: p.hp,
       maxHp: p.maxHp,
       alive: p.alive,
+      connected: p.connected !== false,
       kills: p.kills,
       deaths: p.deaths,
       headshots: p.headshots || 0,
@@ -260,7 +346,18 @@ function attachWebSocket(server) {
         let room;
         if (msg.type === 'create_room') {
           const code = generateRoomCode();
-          room = { code, players: new Map() };
+          const matchMode = msg.matchMode === 'teams' ? 'teams' : 'ffa';
+          const winKills = Math.max(3, Math.min(30, Number(msg.winKills) || 10));
+          const durationSec = Math.max(60, Math.min(600, Number(msg.durationSec) || 180));
+          room = {
+            code,
+            matchMode,
+            winKills,
+            durationSec,
+            endsAt: Date.now() + durationSec * 1000,
+            ended: false,
+            players: new Map(),
+          };
           rooms.set(code, room);
         } else {
           const code = String(msg.code || '').trim().toUpperCase();
@@ -272,10 +369,15 @@ function attachWebSocket(server) {
         }
 
         const signature = sanitizeSignature(msg.signature);
+        const requestedTeam = msg.team === 'red' || msg.team === 'blue' ? msg.team : null;
         const player = {
           id: playerId,
           name,
           ws,
+          team: room.matchMode === 'teams' ? (requestedTeam || assignBalancedTeam(room)) : null,
+          connected: true,
+          disconnectTimer: null,
+          lastShotMs: 0,
           hp: 100,
           maxHp: 100,
           alive: true,
@@ -357,16 +459,26 @@ function attachWebSocket(server) {
           shooter.kills += 1;
           shooter.score += 100;
 
-          setTimeout(() => {
-            if (!currentRoom || !currentRoom.players.has(target.id)) return;
-            target.hp = target.maxHp;
-            target.alive = true;
-            broadcastRoom(currentRoom, {
-              type: 'respawn',
-              playerId: target.id,
-              room: serializeRoom(currentRoom),
-            });
-          }, 3000);
+          // Check kill-limit victory condition
+          const teamScores = currentRoom.matchMode === 'teams' ? getTeamScores(currentRoom) : null;
+          const reachedLimit = currentRoom.matchMode === 'teams'
+            ? (teamScores.red >= currentRoom.winKills || teamScores.blue >= currentRoom.winKills)
+            : shooter.kills >= currentRoom.winKills;
+
+          if (!reachedLimit) {
+            setTimeout(() => {
+              if (!currentRoom || !currentRoom.players.has(target.id) || currentRoom.ended) return;
+              target.hp = target.maxHp;
+              target.alive = true;
+              broadcastRoom(currentRoom, {
+                type: 'respawn',
+                playerId: target.id,
+                room: serializeRoom(currentRoom),
+              });
+            }, 3000);
+          } else {
+            setTimeout(() => finishMatch(currentRoom, 'kill_limit'), 250);
+          }
         }
 
         broadcastRoom(currentRoom, {
@@ -386,16 +498,7 @@ function attachWebSocket(server) {
       }
 
       if (msg.type === 'reset_match') {
-        for (const p of currentRoom.players.values()) {
-          p.hp = p.maxHp;
-          p.alive = true;
-          p.kills = 0;
-          p.deaths = 0;
-          p.headshots = 0;
-          p.hits = 0;
-          p.damageDealt = 0;
-          p.score = 0;
-        }
+        resetRoomMatch(currentRoom);
         broadcastRoom(currentRoom, { type: 'match_reset', room: serializeRoom(currentRoom) });
       }
     });
