@@ -145,6 +145,14 @@ function sampleOpticalFlow(video) {
 
 // ---------- App State ----------
 const detector = new YoloPersonDetector({ inputSize: 256, confThreshold: 0.35 });
+const compass = new CompassTracker({
+  emitIntervalMs: 250,
+  onHeading: (headingDeg) => {
+    if (state.inGame && state.mode === 'pvp' && state.ws && state.ws.readyState === 1) {
+      state.ws.send(JSON.stringify({ type: 'heading_update', headingDeg }));
+    }
+  },
+});
 
 const state = {
   inGame: false,
@@ -501,6 +509,9 @@ function handleServerMessage(msg) {
     pushFeed(`ROOM ${msg.room.code} LIVE`);
   } else if (msg.type === 'room_state') {
     syncRoomState(msg.room);
+  } else if (msg.type === 'player_heading') {
+    const p = state.roomPlayers.find((item) => item.id === msg.playerId);
+    if (p) p.headingDeg = msg.headingDeg;
   } else if (msg.type === 'error') {
     setStatus(msg.message);
     setLobbyBusy(false);
@@ -1144,6 +1155,9 @@ function enterArena() {
   boxesBtn.classList.toggle('hidden', state.mode === 'drones');
   setLobbyBusy(false);
   updateHud();
+  if (state.mode === 'pvp') {
+    compass.start();
+  }
   startDetectLoop();
 }
 
@@ -1151,6 +1165,7 @@ function exitToLobby() {
   state.inGame = false;
   stopAutoFire();
   stopDetectLoop();
+  compass.stop();
   hud.classList.add('hidden');
   crosshair.classList.add('hidden');
   blasterRig.classList.add('hidden');
