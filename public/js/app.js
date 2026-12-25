@@ -8,6 +8,7 @@ import { validateScanCandidate } from '/shared/scan-validator.js';
 import { buildRoomInviteUrl, parseRoomCodeFromUrl, normalizeRoomCode } from '/shared/invite-link.js';
 import { ControlsEditor } from './controls-editor.js';
 import { WEAPON_IDS, getWeapon, getKillStreakBanner } from '/shared/weapons.js';
+import { P2PRoomTransport } from './p2p-room.js';
 
 // ---------- DOM Elements ----------
 const videoEl = document.getElementById('camera');
@@ -807,13 +808,18 @@ function connectWs() {
       resolve(state.ws);
       return;
     }
-    const base = getPvpOrigin();
-    const wsUrl = base.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
-    const ws = new WebSocket(wsUrl);
+
+    const custom = (serverUrlInput?.value || '').trim().replace(/\/+$/, '');
+    const useCustomWs = Boolean(custom && /^https?:\/\//i.test(custom));
+
+    // Default to Zero-Server P2P WebRTC (works automatically on Vercel, Android APK, and cross-play!)
+    const ws = useCustomWs
+      ? new WebSocket(custom.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:'))
+      : new P2PRoomTransport();
     state.ws = ws;
 
     ws.onopen = () => resolve(ws);
-    ws.onerror = () => reject(new Error('Could not connect to game server.'));
+    ws.onerror = () => reject(new Error('Could not connect to multiplayer room.'));
     ws.onclose = () => {
       if (state.inGame && state.mode === 'pvp' && state.roomCode && state.sessionToken) {
         pushFeed('RECONNECTING TO ROOM...', 'headshot');
