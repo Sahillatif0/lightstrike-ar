@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node scripts/build-web.js",
+  "outputDirectory": "www",
+  "redirects": [
+    {
+      "source": "/room/:code([A-Za-z0-9]{4})",
+      "destination": "/?room=:code",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(models|ort)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, immutable" }
+      ]
+    }
+  ]
+}
